@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { errorMessage } from '@/api/ApiError';
 import { Button } from '@/components/Button';
@@ -7,12 +7,10 @@ import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
 
 import { useSignIn } from '../hooks/useSignIn';
-import { redirectTarget } from '../lib/redirect';
 import { hasErrors, validateSignIn, type FormErrors, type SignInValues } from '../lib/validation';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
-  const navigate = useNavigate();
   const location = useLocation();
   const signIn = useSignIn();
   const [values, setValues] = useState<SignInValues>({ login: '', password: '' });
@@ -23,11 +21,7 @@ export function LoginPage() {
     const nextErrors = validateSignIn(values);
     setErrors(nextErrors);
     if (hasErrors(nextErrors)) return;
-    signIn.mutate(values, {
-      onSuccess: () => {
-        void navigate(redirectTarget(location.state), { replace: true });
-      },
-    });
+    signIn.mutate(values);
   };
 
   return (

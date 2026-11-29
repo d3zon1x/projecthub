@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { errorMessage } from '@/api/ApiError';
 import { Button } from '@/components/Button';
@@ -7,7 +7,6 @@ import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
 
 import { useRegister } from '../hooks/useSignIn';
-import { redirectTarget } from '../lib/redirect';
 import {
   hasErrors,
   validateRegistration,
@@ -17,7 +16,6 @@ import {
 import { AuthLayout } from './AuthLayout';
 
 export function RegisterPage() {
-  const navigate = useNavigate();
   const location = useLocation();
   const register = useRegister();
   const [values, setValues] = useState<RegistrationValues>({
@@ -36,14 +34,11 @@ export function RegisterPage() {
     const nextErrors = validateRegistration(values);
     setErrors(nextErrors);
     if (hasErrors(nextErrors)) return;
-    register.mutate(
-      { login: values.login, password: values.password, repeat_password: values.repeatPassword },
-      {
-        onSuccess: () => {
-          void navigate(redirectTarget(location.state), { replace: true });
-        },
-      },
-    );
+    register.mutate({
+      login: values.login,
+      password: values.password,
+      repeat_password: values.repeatPassword,
+    });
   };
 
   return (
