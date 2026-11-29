@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func
+import sqlalchemy.dialects.postgresql  # noqa: F401  (registers PostgreSQL full-text functions on func)
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -43,3 +44,13 @@ class Page(Base):
         nullable=False,
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+SEARCH_CONFIG = text("'simple'")
+"""Text search configuration: no stemming or stop words, so it works for any language."""
+
+_pages = Page.__table__
+search_document = func.to_tsvector(SEARCH_CONFIG, _pages.c.title.op("||")(text("' '")).op("||")(_pages.c.content_md))
+"""Full-text document of a page (title + content). Constants are inlined SQL so queries match the GIN index."""
+
+Index("ix_pages_search_document", search_document, postgresql_using="gin")

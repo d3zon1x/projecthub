@@ -3,6 +3,8 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.page import Page
+
 
 class PageCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
@@ -19,6 +21,11 @@ class PageUpdateRequest(BaseModel):
         if self.title is None and self.content_md is None:
             raise ValueError("Provide title or content_md to update")
         return self
+
+
+class PageMoveRequest(BaseModel):
+    parent_id: int | None = Field(description="New parent page, or null to move the page to the project root")
+    position: int = Field(ge=0, description="Index among the new siblings; larger values place the page last")
 
 
 class PageSummaryResponse(BaseModel):
@@ -40,3 +47,15 @@ class PageResponse(PageSummaryResponse):
     content_md: str
     created_by: int | None
     updated_by: int | None
+
+
+class PageSearchResultResponse(PageSummaryResponse):
+    snippet: str = Field(description="Content fragment with matches wrapped in **bold**")
+
+    @classmethod
+    def from_page(cls, page: Page, *, snippet: str) -> Self:
+        return cls(**PageSummaryResponse.model_validate(page).model_dump(), snippet=snippet)
+
+
+class TrashedPageResponse(PageSummaryResponse):
+    deleted_at: datetime

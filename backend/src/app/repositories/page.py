@@ -1,14 +1,22 @@
+from collections.abc import Sequence
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, func, select, update
-from sqlalchemy.orm import Session, defer
+from sqlalchemy import CursorResult, Select, exists, func, or_, select, update
+from sqlalchemy.orm import Session, aliased, defer
 
-from app.models.page import Page
+from app.models.page import SEARCH_CONFIG, Page, search_document
+
+SNIPPET_OPTIONS = "StartSel=**, StopSel=**, MaxWords=30, MinWords=10"
+"""ts_headline options: matches are wrapped in Markdown bold so the snippet renders like the page."""
 
 
 class PageRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def get(self, page_id: int) -> Page | None:
+        """Return the page whether it is active or in the trash."""
+        return self._session.get(Page, page_id)
 
     def get_active(self, page_id: int) -> Page | None:
         """Return the page unless it does not exist or is in the trash."""
@@ -24,6 +32,15 @@ class PageRepository:
         )
         return list(self._session.scalars(stmt))
 
+    def list_children(self, *, project_id: int, parent_id: int | None) -> list[Page]:
+        """Active pages directly under ``parent_id`` (project roots when ``None``), in display order."""
+        stmt = (
+            select(Page)
+            .where(Page.project_id == project_id, Page.parent_id == parent_id, Page.deleted_at.is_(None))
+            .order_by(Page.position, Page.id)
+        )
+        return list(self._session.scalars(stmt))
+
     def next_position(self, *, project_id: int, parent_id: int | None) -> int:
         """Position right after the last active sibling (0 when there are none)."""
         stmt = select(func.coalesce(func.max(Page.position) + 1, 0)).where(
@@ -33,11 +50,23 @@ class PageRepository:
         )
         return self._session.execute(stmt).scalar_one()
 
+    def is_in_subtree(self, *, root_id: int, page_id: int) -> bool:
+        """Whether ``page_id`` is ``root_id`` itself or one of its descendants."""
+        subtree = self._subtree_ids(root_id).subquery()
+        return bool(self._session.scalar(select(exists().where(subtree.c.id == page_id))))
+
     def add(self, page: Page) -> Page:
         self._session.add(page)
         self._session.flush()
         self._session.refresh(page)
         return page
+
+    def place_children(self, *, parent_id: int | None, children: Sequence[Page]) -> None:
+        """Make ``children`` the children of ``parent_id`` with positions 0..n-1 in the given order."""
+        for position, child in enumerate(children):
+            child.parent_id = parent_id
+            child.position = position
+        self._session.flush()
 
     def update_if_revision_matches(
         self,
@@ -71,3 +100,71 @@ class PageRepository:
         """Re-read the row from the database, discarding attribute values cached in the session."""
         self._session.refresh(page)
         return page
+
+    def soft_delete_subtree(self, page_id: int) -> None:
+        """Move the page and its active descendants to the trash with one shared ``deleted_at``."""
+        stmt = (
+            update(Page)
+            .where(Page.id.in_(self._subtree_ids(page_id)), Page.deleted_at.is_(None))
+            .values(deleted_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
+        self._session.execute(stmt)
+
+    def restore_subtree(self, page: Page, *, parent_id: int | None, position: int) -> None:
+        """Restore the page and the descendants that were trashed together with it (same ``deleted_at``)."""
+        stmt = (
+            update(Page)
+            .where(Page.id.in_(self._subtree_ids(page.id)), Page.deleted_at == page.deleted_at)
+            .values(deleted_at=None)
+            .execution_options(synchronize_session=False)
+        )
+        self._session.execute(stmt)
+        page.parent_id = parent_id
+        page.position = position
+        self._session.flush()
+
+    def list_trash(self, project_id: int) -> list[Page]:
+        """Trashed pages whose parent is not trashed (or that have no parent), most recently deleted first."""
+        parent = aliased(Page)
+        stmt = (
+            select(Page)
+            .options(defer(Page.content_md))
+            .outerjoin(parent, Page.parent_id == parent.id)
+            .where(
+                Page.project_id == project_id,
+                Page.deleted_at.is_not(None),
+                or_(parent.id.is_(None), parent.deleted_at.is_(None)),
+            )
+            .order_by(Page.deleted_at.desc(), Page.id)
+        )
+        return list(self._session.scalars(stmt))
+
+    def delete(self, page: Page) -> None:
+        """Hard-delete the page; the database cascades the delete to its descendants."""
+        self._session.delete(page)
+        self._session.flush()
+
+    def search(self, *, project_id: int, query: str) -> list[tuple[Page, str]]:
+        """Active pages matching ``query`` with a highlighted content snippet, best match first."""
+        ts_query = func.websearch_to_tsquery(SEARCH_CONFIG, query)
+        snippet = func.ts_headline(SEARCH_CONFIG, Page.content_md, ts_query, SNIPPET_OPTIONS)
+        stmt = (
+            select(Page, snippet)
+            .options(defer(Page.content_md))
+            .where(
+                Page.project_id == project_id,
+                Page.deleted_at.is_(None),
+                search_document.bool_op("@@")(ts_query),
+            )
+            .order_by(func.ts_rank(search_document, ts_query).desc(), Page.id)
+        )
+        return [(page, page_snippet) for page, page_snippet in self._session.execute(stmt)]
+
+    @staticmethod
+    def _subtree_ids(root_id: int) -> Select[tuple[int]]:
+        """Recursive CTE selecting ``root_id`` and the ids of all its descendants, trashed or not."""
+        subtree = select(Page.id).where(Page.id == root_id).cte("subtree", recursive=True)
+        children = select(Page.id).join(subtree, Page.parent_id == subtree.c.id)
+        subtree = subtree.union_all(children)
+        return select(subtree.c.id)

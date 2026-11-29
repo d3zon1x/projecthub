@@ -1,50 +1,15 @@
-from typing import Any
-
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.integration.helpers import RegisteredUser, RegisterUser
+from tests.integration.helpers import RegisteredUser, RegisterUser, create_page, create_project
 
 pytestmark = pytest.mark.integration
 
 
-def _create_project(client: TestClient, owner: RegisteredUser, name: str = "Docs") -> int:
-    response = client.post("/api/v1/projects", headers=owner.headers, json={"name": name})
-    assert response.status_code == 201
-    return int(response.json()["id"])
-
-
-def _create_page(
-    client: TestClient,
-    user: RegisteredUser,
-    project_id: int,
-    title: str,
-    parent_id: int | None = None,
-) -> dict[str, Any]:
-    response = client.post(
-        f"/api/v1/projects/{project_id}/pages",
-        headers=user.headers,
-        json={"title": title, "parent_id": parent_id},
-    )
-    assert response.status_code == 201
-    body: dict[str, Any] = response.json()
-    return body
-
-
-@pytest.fixture
-def owner(register_user: RegisterUser) -> RegisteredUser:
-    return register_user("owner")
-
-
-@pytest.fixture
-def project_id(client: TestClient, owner: RegisteredUser) -> int:
-    return _create_project(client, owner)
-
-
 def test_create_root_and_nested_pages(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
-    first = _create_page(client, owner, project_id, "Home")
-    second = _create_page(client, owner, project_id, "Roadmap")
-    child = _create_page(client, owner, project_id, "Q1", parent_id=first["id"])
+    first = create_page(client, owner, project_id, "Home")
+    second = create_page(client, owner, project_id, "Roadmap")
+    child = create_page(client, owner, project_id, "Q1", parent_id=first["id"])
 
     assert first["position"] == 0
     assert first["parent_id"] is None
@@ -60,9 +25,9 @@ def test_list_pages_returns_flat_tree_without_content(
     owner: RegisteredUser,
     project_id: int,
 ) -> None:
-    home = _create_page(client, owner, project_id, "Home")
-    child = _create_page(client, owner, project_id, "Child", parent_id=home["id"])
-    other_root = _create_page(client, owner, project_id, "About")
+    home = create_page(client, owner, project_id, "Home")
+    child = create_page(client, owner, project_id, "Child", parent_id=home["id"])
+    other_root = create_page(client, owner, project_id, "About")
 
     response = client.get(f"/api/v1/projects/{project_id}/pages", headers=owner.headers)
 
@@ -73,7 +38,7 @@ def test_list_pages_returns_flat_tree_without_content(
 
 
 def test_get_page_returns_content_and_revision(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
-    page = _create_page(client, owner, project_id, "Home")
+    page = create_page(client, owner, project_id, "Home")
 
     response = client.get(f"/api/v1/pages/{page['id']}", headers=owner.headers)
 
@@ -95,7 +60,7 @@ def test_update_page_increments_revision_and_sets_editor(
         json={"login": participant.login},
     )
     assert invited.status_code == 201
-    page = _create_page(client, owner, project_id, "Home")
+    page = create_page(client, owner, project_id, "Home")
 
     response = client.patch(
         f"/api/v1/pages/{page['id']}",
@@ -112,7 +77,7 @@ def test_update_page_increments_revision_and_sets_editor(
 
 
 def test_update_with_stale_revision_returns_409(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
-    page = _create_page(client, owner, project_id, "Home")
+    page = create_page(client, owner, project_id, "Home")
     url = f"/api/v1/pages/{page['id']}"
 
     first = client.patch(url, headers=owner.headers, json={"title": "Home v2", "base_revision": 1})
@@ -125,7 +90,7 @@ def test_update_with_stale_revision_returns_409(client: TestClient, owner: Regis
 
 
 def test_update_without_changes_is_rejected(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
-    page = _create_page(client, owner, project_id, "Home")
+    page = create_page(client, owner, project_id, "Home")
 
     response = client.patch(f"/api/v1/pages/{page['id']}", headers=owner.headers, json={"base_revision": 1})
 
@@ -139,7 +104,7 @@ def test_outsider_gets_403_and_missing_page_404(
     project_id: int,
 ) -> None:
     outsider = register_user("out")
-    page = _create_page(client, owner, project_id, "Home")
+    page = create_page(client, owner, project_id, "Home")
 
     assert client.get(f"/api/v1/projects/{project_id}/pages", headers=outsider.headers).status_code == 403
     assert client.get(f"/api/v1/pages/{page['id']}", headers=outsider.headers).status_code == 403
@@ -163,8 +128,8 @@ def test_parent_from_another_project_is_rejected(
     owner: RegisteredUser,
     project_id: int,
 ) -> None:
-    other_project_id = _create_project(client, owner, name="Other")
-    foreign_parent = _create_page(client, owner, other_project_id, "Foreign")
+    other_project_id = create_project(client, owner, name="Other")
+    foreign_parent = create_page(client, owner, other_project_id, "Foreign")
 
     response = client.post(
         f"/api/v1/projects/{project_id}/pages",

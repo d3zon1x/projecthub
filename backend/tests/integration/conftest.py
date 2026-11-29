@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import create_app
-from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser
+from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser, create_project
 
 
 @pytest.fixture
@@ -33,3 +33,13 @@ def register_user(client: TestClient) -> RegisterUser:
         return RegisteredUser(login=login, headers={"Authorization": f"Bearer {token}"})
 
     return register
+
+
+@pytest.fixture
+def owner(register_user: RegisterUser) -> RegisteredUser:
+    return register_user("owner")
+
+
+@pytest.fixture
+def project_id(client: TestClient, owner: RegisteredUser) -> int:
+    return create_project(client, owner)

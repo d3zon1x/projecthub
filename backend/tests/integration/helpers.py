@@ -1,5 +1,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
+
+from fastapi.testclient import TestClient
 
 PASSWORD = "StrongPassword123!"
 
@@ -11,3 +14,33 @@ class RegisteredUser:
 
 
 RegisterUser = Callable[[str], RegisteredUser]
+
+
+def create_project(client: TestClient, owner: RegisteredUser, name: str = "Docs") -> int:
+    response = client.post("/api/v1/projects", headers=owner.headers, json={"name": name})
+    assert response.status_code == 201
+    return int(response.json()["id"])
+
+
+def create_page(
+    client: TestClient,
+    user: RegisteredUser,
+    project_id: int,
+    title: str,
+    parent_id: int | None = None,
+) -> dict[str, Any]:
+    response = client.post(
+        f"/api/v1/projects/{project_id}/pages",
+        headers=user.headers,
+        json={"title": title, "parent_id": parent_id},
+    )
+    assert response.status_code == 201
+    page: dict[str, Any] = response.json()
+    return page
+
+
+def page_ids(client: TestClient, user: RegisteredUser, project_id: int) -> list[int]:
+    """Ids of the project's active pages in tree order (parent, then position)."""
+    response = client.get(f"/api/v1/projects/{project_id}/pages", headers=user.headers)
+    assert response.status_code == 200
+    return [page["id"] for page in response.json()]

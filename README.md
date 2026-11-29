@@ -2,7 +2,7 @@
 
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
-> **Status:** early development. Auth, projects, membership and Markdown pages are in place; the page tree, trash and search are next.
+> **Status:** early development. Auth, projects, Markdown pages with a page tree, trash and search are in place; version history is next.
 
 ## Features
 
@@ -13,13 +13,13 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Roles: `owner` (full control) and `participant` (read and edit, cannot delete the project or add members)
 - Markdown pages: create (optionally nested under a parent page), list, read, edit
 - Optimistic locking: every edit sends `base_revision`; a stale edit gets `409` with `current_revision`
+- Page tree: move a page to another parent or position (cycles are rejected, siblings are renumbered)
+- Trash: deleting a page moves it and its subpages to the trash; restore or delete permanently
+- Full-text search over page titles and content (PostgreSQL, ranked, with highlighted snippets)
 
 **Planned**
-- Moving pages within the tree
 - Version history with restore
 - Image and file attachments stored in S3
-- Full-text search across a project's pages
-- Trash with restore for deleted pages
 - Import and export of `.md` files
 - React + TypeScript + Tailwind frontend
 
@@ -161,8 +161,14 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `POST` | `/api/v1/projects/{project_id}/members` | Add a member by login | owner |
 | `POST` | `/api/v1/projects/{project_id}/pages` | Create a page (`title`, optional `parent_id`) | member |
 | `GET` | `/api/v1/projects/{project_id}/pages` | Flat list of pages without content, ordered by parent and position | member |
+| `GET` | `/api/v1/projects/{project_id}/pages?q=...` | Full-text search, best match first, with `snippet` | member |
+| `GET` | `/api/v1/projects/{project_id}/trash` | Trashed pages whose parent is not trashed | member |
 | `GET` | `/api/v1/pages/{page_id}` | Page with `content_md` and `revision` | member |
 | `PATCH` | `/api/v1/pages/{page_id}` | Edit `title` / `content_md` with `base_revision`; `409` on a stale revision | member |
+| `PATCH` | `/api/v1/pages/{page_id}/move` | Move to `parent_id` (or `null` for root) at `position` | member |
+| `DELETE` | `/api/v1/pages/{page_id}` | Move the page and its subpages to the trash | member |
+| `POST` | `/api/v1/pages/{page_id}/restore` | Restore from the trash (to the root if the parent is still trashed) | member |
+| `DELETE` | `/api/v1/pages/{page_id}/permanent` | Delete a trashed page and its subpages for good | member |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.

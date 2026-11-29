@@ -1,9 +1,17 @@
+from dataclasses import dataclass
+
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, StaleRevisionError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError, StaleRevisionError, ValidationError
 from app.models.page import Page
 from app.repositories.page import PageRepository
 from app.services.permissions import ProjectPermissions
+
+
+@dataclass(frozen=True, slots=True)
+class PageSearchResult:
+    page: Page
+    snippet: str
 
 
 class PageService:
@@ -32,6 +40,11 @@ class PageService:
     def list_for_project(self, *, project_id: int, user_id: int) -> list[Page]:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
         return self._pages.list_active(project_id)
+
+    def search(self, *, project_id: int, user_id: int, query: str) -> list[PageSearchResult]:
+        self._permissions.require_member(project_id=project_id, user_id=user_id)
+        matches = self._pages.search(project_id=project_id, query=query)
+        return [PageSearchResult(page=page, snippet=snippet) for page, snippet in matches]
 
     def get(self, *, page_id: int, user_id: int) -> Page:
         page = self._pages.get_active(page_id)
@@ -66,6 +79,66 @@ class PageService:
 
         self._session.commit()
         return self._pages.reload(page)
+
+    def move(self, *, page_id: int, user_id: int, parent_id: int | None, position: int) -> Page:
+        """Move the page under ``parent_id`` at ``position`` and renumber the old and new siblings."""
+        page = self.get(page_id=page_id, user_id=user_id)
+        if parent_id is not None:
+            self._ensure_valid_parent(project_id=page.project_id, parent_id=parent_id)
+            if self._pages.is_in_subtree(root_id=page.id, page_id=parent_id):
+                raise ValidationError("A page cannot be moved into itself or its descendants")
+
+        old_parent_id = page.parent_id
+        siblings = [
+            sibling
+            for sibling in self._pages.list_children(project_id=page.project_id, parent_id=parent_id)
+            if sibling.id != page.id
+        ]
+        siblings.insert(min(position, len(siblings)), page)
+        self._pages.place_children(parent_id=parent_id, children=siblings)
+
+        if old_parent_id != parent_id:
+            old_siblings = self._pages.list_children(project_id=page.project_id, parent_id=old_parent_id)
+            self._pages.place_children(parent_id=old_parent_id, children=old_siblings)
+
+        self._session.commit()
+        return self._pages.reload(page)
+
+    def move_to_trash(self, *, page_id: int, user_id: int) -> None:
+        page = self.get(page_id=page_id, user_id=user_id)
+        self._pages.soft_delete_subtree(page.id)
+        self._session.commit()
+
+    def list_trash(self, *, project_id: int, user_id: int) -> list[Page]:
+        self._permissions.require_member(project_id=project_id, user_id=user_id)
+        return self._pages.list_trash(project_id)
+
+    def restore(self, *, page_id: int, user_id: int) -> Page:
+        """Restore the page with its descendants; it goes to the root when its parent is still trashed."""
+        page = self._get_trashed(page_id=page_id, user_id=user_id)
+
+        parent_id = page.parent_id
+        if parent_id is not None and self._pages.get_active(parent_id) is None:
+            parent_id = None
+
+        position = self._pages.next_position(project_id=page.project_id, parent_id=parent_id)
+        self._pages.restore_subtree(page, parent_id=parent_id, position=position)
+        self._session.commit()
+        return self._pages.reload(page)
+
+    def delete_permanently(self, *, page_id: int, user_id: int) -> None:
+        page = self._get_trashed(page_id=page_id, user_id=user_id)
+        self._pages.delete(page)
+        self._session.commit()
+
+    def _get_trashed(self, *, page_id: int, user_id: int) -> Page:
+        page = self._pages.get(page_id)
+        if page is None:
+            raise NotFoundError("Page not found")
+        self._permissions.require_member(project_id=page.project_id, user_id=user_id)
+        if page.deleted_at is None:
+            raise ConflictError("Page is not in the trash")
+        return page
 
     def _ensure_valid_parent(self, *, project_id: int, parent_id: int) -> None:
         parent = self._pages.get_active(parent_id)

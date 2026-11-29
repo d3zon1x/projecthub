@@ -1,12 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.dependencies import CurrentUser, SessionDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
 from app.repositories.page import PageRepository
 from app.repositories.project import ProjectRepository
-from app.schemas.page import PageCreateRequest, PageResponse, PageSummaryResponse, PageUpdateRequest
+from app.schemas.page import (
+    PageCreateRequest,
+    PageMoveRequest,
+    PageResponse,
+    PageSearchResultResponse,
+    PageSummaryResponse,
+    PageUpdateRequest,
+    TrashedPageResponse,
+)
 from app.services.page import PageService
 from app.services.permissions import ProjectPermissions
 
@@ -50,18 +58,52 @@ def create_page(
     return PageResponse.model_validate(page)
 
 
+SearchQuery = Annotated[
+    str | None,
+    Query(
+        min_length=1,
+        max_length=200,
+        description="Full-text search over title and content; results are ordered by relevance",
+    ),
+]
+
+
 @router.get(
     "/projects/{project_id}/pages",
-    response_model=list[PageSummaryResponse],
+    response_model=list[PageSearchResultResponse] | list[PageSummaryResponse],
     responses=error_responses(
         status.HTTP_401_UNAUTHORIZED,
         status.HTTP_403_FORBIDDEN,
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def list_pages(project_id: int, current_user: CurrentUser, service: PageServiceDep) -> list[PageSummaryResponse]:
-    pages = service.list_for_project(project_id=project_id, user_id=current_user.id)
-    return [PageSummaryResponse.model_validate(page) for page in pages]
+def list_pages(
+    project_id: int,
+    current_user: CurrentUser,
+    service: PageServiceDep,
+    q: SearchQuery = None,
+) -> list[PageSearchResultResponse] | list[PageSummaryResponse]:
+    """Without ``q``: every page as a flat tree. With ``q``: matching pages with snippets."""
+    if q is None:
+        pages = service.list_for_project(project_id=project_id, user_id=current_user.id)
+        return [PageSummaryResponse.model_validate(page) for page in pages]
+
+    results = service.search(project_id=project_id, user_id=current_user.id, query=q)
+    return [PageSearchResultResponse.from_page(result.page, snippet=result.snippet) for result in results]
+
+
+@router.get(
+    "/projects/{project_id}/trash",
+    response_model=list[TrashedPageResponse],
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+    ),
+)
+def list_trash(project_id: int, current_user: CurrentUser, service: PageServiceDep) -> list[TrashedPageResponse]:
+    pages = service.list_trash(project_id=project_id, user_id=current_user.id)
+    return [TrashedPageResponse.model_validate(page) for page in pages]
 
 
 @router.get(
@@ -104,3 +146,73 @@ def update_page(
         content_md=payload.content_md,
     )
     return PageResponse.model_validate(page)
+
+
+@router.patch(
+    "/pages/{page_id}/move",
+    response_model=PageResponse,
+    responses=error_responses(
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+    ),
+)
+def move_page(
+    page_id: int,
+    payload: PageMoveRequest,
+    current_user: CurrentUser,
+    service: PageServiceDep,
+) -> PageResponse:
+    page = service.move(
+        page_id=page_id,
+        user_id=current_user.id,
+        parent_id=payload.parent_id,
+        position=payload.position,
+    )
+    return PageResponse.model_validate(page)
+
+
+@router.delete(
+    "/pages/{page_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+    ),
+)
+def move_page_to_trash(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> None:
+    """Soft-delete the page and its descendants."""
+    service.move_to_trash(page_id=page_id, user_id=current_user.id)
+
+
+@router.post(
+    "/pages/{page_id}/restore",
+    response_model=PageResponse,
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+    ),
+)
+def restore_page(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> PageResponse:
+    """Restore the page with its descendants; it goes to the root if its parent is still in the trash."""
+    page = service.restore(page_id=page_id, user_id=current_user.id)
+    return PageResponse.model_validate(page)
+
+
+@router.delete(
+    "/pages/{page_id}/permanent",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_409_CONFLICT,
+    ),
+)
+def delete_page_permanently(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> None:
+    """Delete a trashed page and its descendants for good."""
+    service.delete_permanently(page_id=page_id, user_id=current_user.id)

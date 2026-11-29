@@ -3,7 +3,13 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
-from app.core.exceptions import NotFoundError, PermissionDeniedError, StaleRevisionError, ValidationError
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    StaleRevisionError,
+    ValidationError,
+)
 from app.models.page import Page
 from app.repositories.page import PageRepository
 from app.services.page import PageService
@@ -128,3 +134,145 @@ def test_update_of_page_trashed_concurrently_raises_not_found(
 
     with pytest.raises(NotFoundError):
         service.update(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=3, title="New", content_md=None)
+
+
+def _sibling(page_id: int, position: int, parent_id: int | None = None) -> Page:
+    return Page(id=page_id, project_id=PROJECT_ID, parent_id=parent_id, title=f"Page {page_id}", position=position)
+
+
+def _placed(pages: MagicMock) -> list[tuple[int | None, list[int]]]:
+    """Each ``place_children`` call as (parent_id, ordered child ids)."""
+    return [
+        (call.kwargs["parent_id"], [child.id for child in call.kwargs["children"]])
+        for call in pages.place_children.call_args_list
+    ]
+
+
+def test_move_within_same_parent_inserts_at_position(
+    service: PageService,
+    pages: MagicMock,
+    page: Page,
+    session: MagicMock,
+) -> None:
+    pages.list_children.return_value = [page, _sibling(101, 1), _sibling(102, 2)]
+
+    service.move(page_id=PAGE_ID, user_id=PARTICIPANT_ID, parent_id=None, position=1)
+
+    assert _placed(pages) == [(None, [101, PAGE_ID, 102])]
+    session.commit.assert_called_once_with()
+
+
+def test_move_to_new_parent_renumbers_both_sibling_lists(service: PageService, pages: MagicMock, page: Page) -> None:
+    new_parent = _sibling(200, 5)
+    pages.get_active.side_effect = lambda page_id: {PAGE_ID: page, 200: new_parent}.get(page_id)
+    pages.is_in_subtree.return_value = False
+    pages.list_children.side_effect = lambda *, project_id, parent_id: (
+        [_sibling(201, 0, parent_id=200)] if parent_id == 200 else [_sibling(101, 1)]
+    )
+
+    service.move(page_id=PAGE_ID, user_id=PARTICIPANT_ID, parent_id=200, position=99)
+
+    pages.is_in_subtree.assert_called_once_with(root_id=PAGE_ID, page_id=200)
+    assert _placed(pages) == [(200, [201, PAGE_ID]), (None, [101])]
+
+
+def test_move_into_own_subtree_is_rejected(service: PageService, pages: MagicMock, page: Page) -> None:
+    descendant = _sibling(300, 0, parent_id=PAGE_ID)
+    pages.get_active.side_effect = lambda page_id: {PAGE_ID: page, 300: descendant}.get(page_id)
+    pages.is_in_subtree.return_value = True
+
+    with pytest.raises(ValidationError, match="cannot be moved into itself or its descendants"):
+        service.move(page_id=PAGE_ID, user_id=PARTICIPANT_ID, parent_id=300, position=0)
+
+    pages.place_children.assert_not_called()
+
+
+def test_move_to_trash_soft_deletes_subtree(service: PageService, pages: MagicMock, session: MagicMock) -> None:
+    service.move_to_trash(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
+
+    pages.soft_delete_subtree.assert_called_once_with(PAGE_ID)
+    session.commit.assert_called_once_with()
+
+
+def test_list_trash_requires_membership(service: PageService, pages: MagicMock) -> None:
+    with pytest.raises(PermissionDeniedError):
+        service.list_trash(project_id=PROJECT_ID, user_id=OUTSIDER_ID)
+
+    pages.list_trash.assert_not_called()
+
+
+@pytest.fixture
+def trashed_child(pages: MagicMock) -> Page:
+    """A trashed page under parent 50; ``pages.get`` returns it."""
+    child = _sibling(400, 3, parent_id=50)
+    child.deleted_at = datetime.now(UTC)
+    pages.get.side_effect = lambda page_id: child if page_id == 400 else None
+    pages.next_position.return_value = 7
+    return child
+
+
+def test_restore_keeps_parent_when_parent_is_active(
+    service: PageService,
+    pages: MagicMock,
+    session: MagicMock,
+    trashed_child: Page,
+) -> None:
+    pages.get_active.side_effect = lambda page_id: _sibling(50, 0) if page_id == 50 else None
+
+    service.restore(page_id=400, user_id=PARTICIPANT_ID)
+
+    pages.restore_subtree.assert_called_once_with(trashed_child, parent_id=50, position=7)
+    session.commit.assert_called_once_with()
+
+
+def test_restore_moves_to_root_when_parent_is_trashed(
+    service: PageService,
+    pages: MagicMock,
+    trashed_child: Page,
+) -> None:
+    pages.get_active.side_effect = lambda page_id: None
+
+    service.restore(page_id=400, user_id=PARTICIPANT_ID)
+
+    pages.next_position.assert_called_once_with(project_id=PROJECT_ID, parent_id=None)
+    pages.restore_subtree.assert_called_once_with(trashed_child, parent_id=None, position=7)
+
+
+def test_restore_and_permanent_delete_require_trashed_page(service: PageService, pages: MagicMock, page: Page) -> None:
+    pages.get.return_value = page
+
+    with pytest.raises(ConflictError, match="Page is not in the trash"):
+        service.restore(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
+    with pytest.raises(ConflictError, match="Page is not in the trash"):
+        service.delete_permanently(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
+
+    pages.delete.assert_not_called()
+
+
+def test_permanent_delete_of_missing_page_raises_not_found(service: PageService, pages: MagicMock) -> None:
+    pages.get.return_value = None
+
+    with pytest.raises(NotFoundError):
+        service.delete_permanently(page_id=999, user_id=PARTICIPANT_ID)
+
+
+def test_delete_permanently_removes_trashed_page(
+    service: PageService,
+    pages: MagicMock,
+    session: MagicMock,
+    trashed_child: Page,
+) -> None:
+    service.delete_permanently(page_id=400, user_id=PARTICIPANT_ID)
+
+    pages.delete.assert_called_once_with(trashed_child)
+    session.commit.assert_called_once_with()
+
+
+def test_search_wraps_matches_with_snippets(service: PageService, pages: MagicMock, page: Page) -> None:
+    pages.search.return_value = [(page, "**match**")]
+
+    [result] = service.search(project_id=PROJECT_ID, user_id=PARTICIPANT_ID, query="match")
+
+    pages.search.assert_called_once_with(project_id=PROJECT_ID, query="match")
+    assert result.page is page
+    assert result.snippet == "**match**"
