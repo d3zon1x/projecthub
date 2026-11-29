@@ -12,6 +12,7 @@ from sqlalchemy import Engine, create_engine, make_url, text
 from app.core.config import Settings
 from app.core.database import Base
 from app.main import create_app
+from tests.environment import clear_settings_variables
 from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser, create_project
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -37,13 +38,16 @@ def _create_database_if_missing(url: str) -> None:
 
 
 @pytest.fixture(scope="session")
-def test_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        database_url=TEST_DATABASE_URL,
-        jwt_secret="integration-tests-jwt-secret-0123456789abcdef",
-        storage_backend="memory",
-    )
+def test_settings() -> Iterator[Settings]:
+    """Settings for the whole run, built without any variables exported in the developer's shell."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        clear_settings_variables(monkeypatch)
+        yield Settings(
+            _env_file=None,
+            database_url=TEST_DATABASE_URL,
+            jwt_secret="integration-tests-jwt-secret-0123456789abcdef",
+            storage_backend="memory",
+        )
 
 
 @pytest.fixture(scope="session", autouse=True)

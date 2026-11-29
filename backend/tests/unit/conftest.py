@@ -9,7 +9,14 @@ from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
 from app.storage.base import StorageBackend
+from tests.environment import clear_settings_variables
 from tests.unit.constants import OWNER_ID, PARTICIPANT_ID, PROJECT_ID
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Variables exported in the developer's shell (e.g. DATABASE_URL) must not change unit test settings."""
+    clear_settings_variables(monkeypatch)
 
 
 @pytest.fixture
