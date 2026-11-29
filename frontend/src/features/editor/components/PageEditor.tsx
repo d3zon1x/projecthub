@@ -1,6 +1,6 @@
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Columns2, Eye, FileCode, History } from 'lucide-react';
+import { Columns2, Eye, FileCode, History, Paperclip } from 'lucide-react';
 import {
   useDeferredValue,
   useEffect,
@@ -13,10 +13,12 @@ import {
 import { errorMessage } from '@/api/ApiError';
 import type { Page } from '@/api/types';
 import { IconButton } from '@/components/IconButton';
-import { Modal } from '@/components/Modal';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
 import { toast } from '@/components/toastStore';
-import { HistoryPanel } from '@/features/history/components/HistoryPanel';
+import { UploadList } from '@/features/attachments/components/UploadList';
+import { useFileUploads, type UploadItem } from '@/features/attachments/hooks/useFileUploads';
+import { attachmentUrl } from '@/features/attachments/lib/attachmentUrl';
+import { attachmentMarkdown } from '@/features/attachments/lib/files';
 import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
 import { pageQuery } from '@/features/pages/hooks/usePages';
@@ -28,6 +30,7 @@ import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
 import { ConflictDialog } from './ConflictDialog';
 import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
+import { PageDrawer, type DrawerTab } from './PageDrawer';
 import { SaveStatus } from './SaveStatus';
 import { StatusBar } from './StatusBar';
 import { TitleInput } from './TitleInput';
@@ -56,7 +59,8 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
   const [content, setContent] = useState(page.content_md);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
   const [reloading, setReloading] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
+  const uploads = useFileUploads(page.id);
   const previewContent = useDeferredValue(content);
 
   const showServerVersion = (latest: Page) => {
@@ -179,6 +183,31 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
     }
   };
 
+  /** Uploads show as a placeholder in the text until the file is stored, then become a link. */
+  const uploadIntoText = (files: File[], position: number) => {
+    let insertAt = position;
+    const placeholder = (item: UploadItem) => `![Uploading ${item.name}… #${item.id}]()`;
+    uploads.uploadFiles(files, {
+      onStart: (item) => {
+        insertAt = editorRef.current?.insertText(`${placeholder(item)}\n`, insertAt) ?? insertAt;
+      },
+      onDone: (item, attachment) => {
+        const markdown = attachmentMarkdown(attachment, attachmentUrl(attachment.id));
+        editorRef.current?.replaceText(placeholder(item), markdown);
+      },
+      onFail: (item) => {
+        editorRef.current?.replaceText(`${placeholder(item)}\n`, '');
+      },
+    });
+  };
+
+  const insertMarkdown = (markdown: string) => {
+    setDrawerTab(null);
+    focusEditorAfterRender.current = true;
+    if (mode === 'preview') changeMode(readEditMode());
+    editorRef.current?.insertText(markdown);
+  };
+
   const titleInput = (
     <TitleInput
       value={title}
@@ -205,16 +234,28 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
           options={VIEW_MODES}
           onChange={changeMode}
         />
-        <IconButton
-          icon={History}
-          label="Version history"
-          onClick={() => {
-            setHistoryOpen(true);
-          }}
-        />
+        <div className="flex">
+          <IconButton
+            icon={Paperclip}
+            label="Attachments"
+            onClick={() => {
+              setDrawerTab('attachments');
+            }}
+          />
+          <IconButton
+            icon={History}
+            label="Version history"
+            onClick={() => {
+              setDrawerTab('history');
+            }}
+          />
+        </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        <div className="absolute right-4 bottom-4 z-10 w-72 max-w-[calc(100%-32px)]">
+          <UploadList items={uploads.items} onDismiss={uploads.dismiss} />
+        </div>
         <section
           aria-label="Source"
           className={clsx(
@@ -231,6 +272,7 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
               onChange={changeContent}
               onCursorChange={setCursor}
               onScroll={syncPreviewTo}
+              onFiles={uploadIntoText}
             />
           </div>
         </section>
@@ -256,19 +298,14 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
 
       <StatusBar state={state} content={content} cursor={cursor} />
 
-      <Modal
-        variant="sheet"
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        title="Version history"
-        description={title.trim() || page.title}
-      >
-        <HistoryPanel
-          pageId={page.id}
-          revision={state.revision}
-          isSaved={state.status === 'saved'}
-        />
-      </Modal>
+      <PageDrawer
+        tab={drawerTab}
+        onTabChange={setDrawerTab}
+        pageId={page.id}
+        revision={state.revision}
+        isSaved={state.status === 'saved'}
+        onInsert={insertMarkdown}
+      />
 
       <ConflictDialog
         open={state.status === 'conflict'}

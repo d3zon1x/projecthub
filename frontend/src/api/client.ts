@@ -39,19 +39,25 @@ function buildInit(options: RequestOptions, token: string | null): RequestInit {
   return { method: options.method ?? 'GET', headers, body, signal: options.signal ?? null };
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
-  const fallback = response.statusText || `Request failed with status ${response.status}`;
+function errorFromBody(status: number, statusText: string, text: string): ApiError {
+  const fallback = statusText || `Request failed with status ${status}`;
   try {
-    const body: unknown = await response.json();
+    const body: unknown = JSON.parse(text);
     if (typeof body === 'object' && body !== null) {
       const record = body as Record<string, unknown>;
-      return new ApiError(response.status, detailText(record.detail, fallback), record);
+      return new ApiError(status, detailText(record.detail, fallback), record);
     }
   } catch {
     // The body was not JSON; the status text is the best description we have.
   }
-  return new ApiError(response.status, fallback);
+  return new ApiError(status, fallback);
 }
+
+async function toApiError(response: Response): Promise<ApiError> {
+  return errorFromBody(response.status, response.statusText, await response.text());
+}
+
+const UNREACHABLE = 'Cannot reach the server. Check your connection and try again.';
 
 /**
  * Send a request and return the successful response.
@@ -69,7 +75,7 @@ export async function send(path: string, options: RequestOptions = {}): Promise<
       response = await fetch(apiUrl(path, options.query), buildInit(options, token));
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
+      throw new ApiError(0, UNREACHABLE);
     }
 
     if (response.status === 401 && authenticated) {
@@ -78,6 +84,69 @@ export async function send(path: string, options: RequestOptions = {}): Promise<
     }
     if (!response.ok) throw await toApiError(response);
     return response;
+  }
+}
+
+export interface UploadOptions {
+  /** Called with the fraction (0–1) of the request body sent so far. */
+  onProgress?: (fraction: number) => void;
+  signal?: AbortSignal;
+}
+
+interface XhrResult {
+  status: number;
+  statusText: string;
+  text: string;
+}
+
+/** `fetch` cannot report upload progress, so uploads use XMLHttpRequest. */
+function sendWithProgress(
+  url: string,
+  body: FormData,
+  token: string | null,
+  { onProgress, signal }: UploadOptions,
+): Promise<XhrResult> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      resolve({ status: xhr.status, statusText: xhr.statusText, text: xhr.responseText });
+    };
+    xhr.onerror = () => {
+      reject(new ApiError(0, UNREACHABLE));
+    };
+    xhr.onabort = () => {
+      reject(new DOMException('The upload was cancelled.', 'AbortError'));
+    };
+    signal?.addEventListener('abort', () => {
+      xhr.abort();
+    });
+    xhr.send(body);
+  });
+}
+
+/** Upload a multipart form with progress; errors and expired sessions behave like `send`. */
+export async function upload<T>(
+  path: string,
+  body: FormData,
+  options: UploadOptions = {},
+): Promise<T> {
+  for (;;) {
+    const token = authStorage.getToken();
+    const result = await sendWithProgress(apiUrl(path), body, token, options);
+    if (result.status === 401) {
+      if (authStorage.getToken() === token) await waitForSignIn();
+      continue;
+    }
+    if (result.status < 200 || result.status >= 300) {
+      throw errorFromBody(result.status, result.statusText, result.text);
+    }
+    return JSON.parse(result.text) as T;
   }
 }
 

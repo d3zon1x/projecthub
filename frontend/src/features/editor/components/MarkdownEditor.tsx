@@ -27,6 +27,10 @@ export interface EditorHandle {
   setValue: (value: string) => void;
   focus: () => void;
   scrollToRatio: (ratio: number) => void;
+  /** Insert text at `at` (default: replace the selection) and return the position after it. */
+  insertText: (text: string, at?: number) => number;
+  /** Replace the first occurrence of `search`; returns whether it was found. */
+  replaceText: (search: string, replacement: string) => boolean;
 }
 
 interface MarkdownEditorProps {
@@ -34,6 +38,8 @@ interface MarkdownEditorProps {
   onChange: (value: string) => void;
   onCursorChange: (position: CursorPosition) => void;
   onScroll?: (ratio: number) => void;
+  /** Files pasted or dropped into the editor, with the document position they belong at. */
+  onFiles?: (files: File[], position: number) => void;
   ref?: Ref<EditorHandle>;
 }
 
@@ -65,6 +71,7 @@ export function MarkdownEditor({
   onChange,
   onCursorChange,
   onScroll,
+  onFiles,
   ref,
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -75,6 +82,9 @@ export function MarkdownEditor({
   const emitCursor = useEffectEvent(onCursorChange);
   const emitScroll = useEffectEvent((ratio: number) => {
     onScroll?.(ratio);
+  });
+  const emitFiles = useEffectEvent((files: File[], position: number) => {
+    onFiles?.(files, position);
   });
   const initialValueRef = useRef(initialValue);
 
@@ -105,6 +115,23 @@ export function MarkdownEditor({
           placeholder('Start writing in Markdown…'),
           EditorView.contentAttributes.of({ 'aria-label': 'Markdown source' }),
           keymap.of([...formattingKeymap, ...historyKeymap, ...defaultKeymap]),
+          EditorView.domEventHandlers({
+            paste: (event, view) => {
+              const files = [...(event.clipboardData?.files ?? [])];
+              if (files.length === 0) return false;
+              event.preventDefault();
+              emitFiles(files, view.state.selection.main.head);
+              return true;
+            },
+            drop: (event, view) => {
+              const files = [...(event.dataTransfer?.files ?? [])];
+              if (files.length === 0) return false;
+              event.preventDefault();
+              const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+              emitFiles(files, position ?? view.state.selection.main.head);
+              return true;
+            },
+          }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) emitChange(update.state.doc.toString());
             if (update.selectionSet || update.docChanged) reportCursor(update.state);
@@ -149,6 +176,25 @@ export function MarkdownEditor({
         if (Math.abs(scroller.scrollTop - top) < 1) return;
         syncingScroll.current = true;
         scroller.scrollTop = top;
+      },
+      insertText: (text, at) => {
+        const view = viewRef.current;
+        if (!view) return 0;
+        const { from, to } = at === undefined ? view.state.selection.main : { from: at, to: at };
+        view.dispatch({
+          changes: { from, to, insert: text },
+          selection: { anchor: from + text.length },
+          scrollIntoView: true,
+        });
+        return from + text.length;
+      },
+      replaceText: (search, replacement) => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const from = view.state.doc.toString().indexOf(search);
+        if (from === -1) return false;
+        view.dispatch({ changes: { from, to: from + search.length, insert: replacement } });
+        return true;
       },
     }),
     [],

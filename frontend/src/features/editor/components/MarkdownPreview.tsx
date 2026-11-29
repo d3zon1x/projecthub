@@ -5,6 +5,7 @@ import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 
 import { AttachmentImage } from '@/features/attachments/components/AttachmentImage';
+import { AttachmentLink } from '@/features/attachments/components/AttachmentLink';
 import { attachmentIdFromUrl } from '@/features/attachments/lib/attachmentUrl';
 
 const components: Components = {
@@ -17,6 +18,15 @@ const components: Components = {
     return <img src={source} alt={alt} title={title} loading="lazy" referrerPolicy="no-referrer" />;
   },
   a: ({ href, children, title }) => {
+    const attachmentId = attachmentIdFromUrl(href);
+    if (href && attachmentId !== null) {
+      const filename = typeof children === 'string' ? children : 'attachment';
+      return (
+        <AttachmentLink attachmentId={attachmentId} href={href} filename={filename}>
+          {children}
+        </AttachmentLink>
+      );
+    }
     const external = href !== undefined && /^https?:\/\//i.test(href);
     return (
       <a

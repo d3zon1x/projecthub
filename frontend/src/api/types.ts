@@ -24,3 +24,5 @@ export type PageVersionSummary = Schemas['PageVersionSummaryResponse'];
 export type PageVersion = Schemas['PageVersionResponse'];
 
 export type PageSearchResult = Schemas['PageSearchResultResponse'];
+
+export type Attachment = Schemas['AttachmentResponse'];
