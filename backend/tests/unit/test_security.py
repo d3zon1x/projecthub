@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import jwt
 import pytest
 
@@ -36,3 +38,21 @@ def test_decode_access_token_rejects_invalid_token(settings: Settings) -> None:
     )
     with pytest.raises(AuthenticationError):
         decode_access_token(bad_sub_token, settings)
+
+
+@pytest.mark.parametrize(
+    "make_token",
+    [
+        lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 2}, settings.jwt_secret, algorithm="HS256"),
+        lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 9999999999}, "x" * 40, algorithm="HS256"),
+        lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 9999999999}, None, algorithm="none"),
+        lambda settings: jwt.encode({"sub": "1", "iat": 1}, settings.jwt_secret, algorithm="HS256"),
+    ],
+    ids=["expired", "signed-with-other-secret", "alg-none", "missing-exp"],
+)
+def test_decode_access_token_rejects_untrusted_tokens(
+    settings: Settings,
+    make_token: Callable[[Settings], str],
+) -> None:
+    with pytest.raises(AuthenticationError):
+        decode_access_token(make_token(settings), settings)

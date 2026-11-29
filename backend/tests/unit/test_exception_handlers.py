@@ -67,3 +67,16 @@ def test_database_data_errors_are_reported_as_bad_request(settings: Settings) ->
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Invalid input value"}
+
+
+def test_every_api_operation_documents_its_error_responses(settings: Settings) -> None:
+    schema = create_app(settings).openapi()
+
+    for path, operations in schema["paths"].items():
+        if not path.startswith("/api/v1/") or path.startswith("/api/v1/auth/"):
+            continue
+        for method, operation in operations.items():
+            codes = operation["responses"].keys()
+            assert "401" in codes, f"{method.upper()} {path} does not document 401"
+            if "{" in path:
+                assert {"403", "404"} <= codes, f"{method.upper()} {path} does not document 403/404"

@@ -99,3 +99,25 @@ def test_search_limit_is_bounded(client: TestClient, owner: RegisteredUser, proj
     )
 
     assert response.status_code == 422
+
+
+def test_search_supports_phrases_and_exclusions(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
+    plan = create_page(client, owner, project_id, "Release plan")["id"]
+    create_page(client, owner, project_id, "Release notes")
+
+    assert [result["id"] for result in _search(client, owner, project_id, '"release plan"')] == [plan]
+    assert [result["id"] for result in _search(client, owner, project_id, "release -notes")] == [plan]
+    assert _search(client, owner, project_id, "!!!") == []
+
+
+def test_title_only_match_returns_unhighlighted_snippet(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+) -> None:
+    page = create_page(client, owner, project_id, "Roadmap")["id"]
+    _write(client, owner, page, "Quarterly goals")
+
+    [result] = _search(client, owner, project_id, "roadmap")
+
+    assert result["snippet"] == "Quarterly goals"

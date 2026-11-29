@@ -185,3 +185,82 @@ def test_outsider_cannot_change_tree(
     client.delete(f"/api/v1/pages/{page}", headers=owner.headers)
     assert client.post(f"/api/v1/pages/{page}/restore", headers=outsider.headers).status_code == 403
     assert client.delete(f"/api/v1/pages/{page}/permanent", headers=outsider.headers).status_code == 403
+
+
+def test_move_into_trashed_parent_or_of_trashed_page_is_rejected(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+) -> None:
+    page = create_page(client, owner, project_id, "Page")["id"]
+    trashed = create_page(client, owner, project_id, "Trashed")["id"]
+    client.delete(f"/api/v1/pages/{trashed}", headers=owner.headers)
+
+    assert _move(client, owner, page, parent_id=trashed, position=0).status_code == 400
+    assert _move(client, owner, trashed, parent_id=None, position=0).status_code == 404
+
+
+def test_trash_twice_is_not_found_and_restore_twice_is_conflict(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+) -> None:
+    page = create_page(client, owner, project_id, "Page")["id"]
+
+    assert client.delete(f"/api/v1/pages/{page}", headers=owner.headers).status_code == 204
+    assert client.delete(f"/api/v1/pages/{page}", headers=owner.headers).status_code == 404
+    assert client.post(f"/api/v1/pages/{page}/restore", headers=owner.headers).status_code == 200
+    assert client.post(f"/api/v1/pages/{page}/restore", headers=owner.headers).status_code == 409
+
+
+def test_child_trashed_before_its_parent_stays_in_trash_when_parent_is_restored(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+) -> None:
+    parent = create_page(client, owner, project_id, "Parent")["id"]
+    child = create_page(client, owner, project_id, "Child", parent_id=parent)["id"]
+    client.delete(f"/api/v1/pages/{child}", headers=owner.headers)
+    client.delete(f"/api/v1/pages/{parent}", headers=owner.headers)
+
+    client.post(f"/api/v1/pages/{parent}/restore", headers=owner.headers)
+
+    assert page_ids(client, owner, project_id) == [parent]
+    trash = client.get(f"/api/v1/projects/{project_id}/trash", headers=owner.headers)
+    assert [page["id"] for page in trash.json()] == [child]
+
+
+def test_trashed_descendant_can_be_deleted_permanently_on_its_own(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+) -> None:
+    parent = create_page(client, owner, project_id, "Parent")["id"]
+    child = create_page(client, owner, project_id, "Child", parent_id=parent)["id"]
+    client.delete(f"/api/v1/pages/{parent}", headers=owner.headers)
+
+    assert client.delete(f"/api/v1/pages/{child}/permanent", headers=owner.headers).status_code == 204
+
+    client.post(f"/api/v1/pages/{parent}/restore", headers=owner.headers)
+    assert page_ids(client, owner, project_id) == [parent]
+
+
+def test_moving_to_the_same_place_keeps_positions(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
+    first, second = (create_page(client, owner, project_id, title)["id"] for title in ("A", "B"))
+
+    assert _move(client, owner, second, parent_id=None, position=1).status_code == 200
+    assert _positions(client, owner, project_id) == {first: (None, 0), second: (None, 1)}
+
+
+def test_participant_can_trash_restore_and_delete_pages(
+    client: TestClient,
+    owner: RegisteredUser,
+    participant: RegisteredUser,
+    project_id: int,
+) -> None:
+    page = create_page(client, owner, project_id, "Owner's page")["id"]
+
+    assert client.delete(f"/api/v1/pages/{page}", headers=participant.headers).status_code == 204
+    assert client.post(f"/api/v1/pages/{page}/restore", headers=participant.headers).status_code == 200
+    assert client.delete(f"/api/v1/pages/{page}", headers=participant.headers).status_code == 204
+    assert client.delete(f"/api/v1/pages/{page}/permanent", headers=participant.headers).status_code == 204

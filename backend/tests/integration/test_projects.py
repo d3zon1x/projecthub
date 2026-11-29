@@ -1,7 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
-from tests.integration.helpers import MAX_DB_ID, RegisterUser
+from tests.integration.helpers import MAX_DB_ID, RegisteredUser, RegisterUser, create_page
 
 pytestmark = pytest.mark.integration
 
@@ -91,3 +92,23 @@ def test_projects_crud_roles_and_members_flow(client: TestClient, register_user:
 
     after_delete = client.get(f"/api/v1/projects/{project_id}", headers=owner.headers)
     assert after_delete.status_code == 404
+
+
+def test_deleting_a_project_removes_its_pages_versions_and_members(
+    client: TestClient,
+    owner: RegisteredUser,
+    participant: RegisteredUser,
+    project_id: int,
+    database: Engine,
+) -> None:
+    page_id = create_page(client, owner, project_id, "Home")["id"]
+    client.post(f"/api/v1/pages/{page_id}/versions", headers=owner.headers, json={"base_revision": 1})
+
+    assert client.delete(f"/api/v1/projects/{project_id}", headers=owner.headers).status_code == 204
+
+    with database.connect() as connection:
+        remaining = {
+            table: connection.scalar(text(f"SELECT count(*) FROM {table}"))
+            for table in ("project_members", "pages", "page_versions")
+        }
+    assert remaining == {"project_members": 0, "pages": 0, "page_versions": 0}

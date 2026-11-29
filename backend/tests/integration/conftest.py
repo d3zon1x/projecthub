@@ -103,3 +103,20 @@ def owner(register_user: RegisterUser) -> RegisteredUser:
 @pytest.fixture
 def project_id(client: TestClient, owner: RegisteredUser) -> int:
     return create_project(client, owner)
+
+
+@pytest.fixture
+def participant(
+    client: TestClient,
+    register_user: RegisterUser,
+    owner: RegisteredUser,
+    project_id: int,
+) -> RegisteredUser:
+    member = register_user("part")
+    response = client.post(
+        f"/api/v1/projects/{project_id}/members",
+        headers=owner.headers,
+        json={"login": member.login},
+    )
+    assert response.status_code == 201
+    return member

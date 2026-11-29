@@ -1,8 +1,11 @@
+import time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
+from app.main import create_app
 from tests.integration.helpers import RegisteredUser, RegisterUser, create_page
 
 pytestmark = pytest.mark.integration
@@ -23,23 +26,6 @@ def _versions(client: TestClient, user: RegisteredUser, page_id: int) -> list[di
     assert response.status_code == 200
     versions: list[dict[str, Any]] = response.json()
     return versions
-
-
-@pytest.fixture
-def participant(
-    client: TestClient,
-    register_user: RegisterUser,
-    owner: RegisteredUser,
-    project_id: int,
-) -> RegisteredUser:
-    member = register_user("part")
-    response = client.post(
-        f"/api/v1/projects/{project_id}/members",
-        headers=owner.headers,
-        json={"login": member.login},
-    )
-    assert response.status_code == 201
-    return member
 
 
 @pytest.fixture
@@ -175,3 +161,51 @@ def test_version_list_supports_limit_and_offset(client: TestClient, owner: Regis
     assert [version["revision"] for version in first_page.json()] == [4, 3]
     assert [version["revision"] for version in second_page.json()] == [2, 1]
     assert too_large.status_code == 422
+
+
+def test_versions_of_trashed_page_are_hidden_until_restored(
+    client: TestClient,
+    owner: RegisteredUser,
+    page_id: int,
+) -> None:
+    client.post(f"/api/v1/pages/{page_id}/versions", headers=owner.headers, json={"base_revision": 1})
+    client.delete(f"/api/v1/pages/{page_id}", headers=owner.headers)
+
+    hidden = client.get(f"/api/v1/pages/{page_id}/versions", headers=owner.headers)
+    client.post(f"/api/v1/pages/{page_id}/restore", headers=owner.headers)
+
+    assert hidden.status_code == 404
+    assert [version["revision"] for version in _versions(client, owner, page_id)] == [1]
+
+
+def test_restoring_a_version_records_the_caller_as_editor(
+    client: TestClient,
+    owner: RegisteredUser,
+    participant: RegisteredUser,
+    page_id: int,
+) -> None:
+    version = client.post(f"/api/v1/pages/{page_id}/versions", headers=owner.headers, json={"base_revision": 1})
+
+    restored = client.post(
+        f"/api/v1/pages/{page_id}/versions/{version.json()['id']}/restore",
+        headers=participant.headers,
+        json={"base_revision": 1},
+    )
+
+    assert restored.status_code == 200
+    assert restored.json()["updated_by"] != restored.json()["created_by"]
+
+
+def test_edit_after_snapshot_interval_saves_a_version(
+    test_settings: Settings,
+    owner: RegisteredUser,
+    page_id: int,
+) -> None:
+    settings = test_settings.model_copy(update={"version_snapshot_interval_seconds": 1})
+    with TestClient(create_app(settings)) as client:
+        _edit(client, owner, page_id, base_revision=1, content_md="First")
+        _edit(client, owner, page_id, base_revision=2, content_md="Second, right away")
+        time.sleep(1.1)
+        _edit(client, owner, page_id, base_revision=3, content_md="Third, after the interval")
+
+        assert [version["revision"] for version in _versions(client, owner, page_id)] == [3, 1]

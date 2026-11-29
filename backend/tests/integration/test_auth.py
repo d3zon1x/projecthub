@@ -2,8 +2,9 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
-from tests.integration.helpers import PASSWORD
+from tests.integration.helpers import PASSWORD, RegisteredUser
 
 pytestmark = pytest.mark.integration
 
@@ -48,3 +49,32 @@ def test_register_login_and_access_protected_endpoint(client: TestClient) -> Non
     )
     assert authenticated.status_code == 200
     assert authenticated.json() == []
+
+
+def test_token_of_deleted_user_is_rejected(client: TestClient, owner: RegisteredUser, database: Engine) -> None:
+    with database.begin() as connection:
+        connection.execute(text("DELETE FROM users WHERE login = :login"), {"login": owner.login})
+
+    response = client.get("/api/v1/projects", headers=owner.headers)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authenticated user no longer exists"}
+
+
+@pytest.mark.parametrize(
+    ("login", "password"),
+    [
+        ("ab", PASSWORD),
+        ("has space", PASSWORD),
+        ("valid_login", "short7!"),
+        ("valid_login", "x" * 129),
+    ],
+    ids=["login-too-short", "login-bad-characters", "password-too-short", "password-too-long"],
+)
+def test_register_validates_login_and_password(client: TestClient, login: str, password: str) -> None:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"login": login, "password": password, "repeat_password": password},
+    )
+
+    assert response.status_code == 422

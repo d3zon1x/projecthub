@@ -48,6 +48,14 @@ def _create_child(client: TestClient, user: RegisteredUser, project_id: int, par
     )
 
 
+def _edit(client: TestClient, user: RegisteredUser, page_id: int, content_md: str) -> Callable[[], Response]:
+    return lambda: client.patch(
+        f"/api/v1/pages/{page_id}",
+        headers=user.headers,
+        json={"content_md": content_md, "base_revision": 1},
+    )
+
+
 def test_opposite_moves_never_create_a_cycle(
     client: TestClient,
     owner: RegisteredUser,
@@ -133,3 +141,22 @@ def test_database_sessions_have_a_statement_timeout(test_settings: Settings) -> 
         db_manager.close()
 
     assert timeout_ms == str(test_settings.database_statement_timeout_ms)
+
+
+def test_concurrent_edits_of_one_revision_apply_exactly_once(
+    client: TestClient,
+    owner: RegisteredUser,
+    project_id: int,
+    database: Engine,
+) -> None:
+    page_id = create_page(client, owner, project_id, "Home")["id"]
+    edits = [_edit(client, owner, page_id, f"Edit {number}") for number in range(5)]
+
+    responses = run_together(*edits)
+
+    assert sorted(response.status_code for response in responses) == [200, 409, 409, 409, 409]
+    with database.connect() as connection:
+        revision = connection.scalar(text("SELECT revision FROM pages WHERE id = :id"), {"id": page_id})
+        versions = connection.scalar(text("SELECT count(*) FROM page_versions WHERE page_id = :id"), {"id": page_id})
+    assert revision == 2
+    assert versions == 1
