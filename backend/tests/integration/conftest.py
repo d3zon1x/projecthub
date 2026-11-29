@@ -1,17 +1,77 @@
+import os
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, make_url, text
 
-from app.core.config import get_settings
+from app.core.config import Settings
+from app.core.database import Base
 from app.main import create_app
 from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser, create_project
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://projecthub:projecthub@localhost:5432/projecthub_test",
+)
+
+
+def _create_database_if_missing(url: str) -> None:
+    database_url = make_url(url)
+    admin_engine = create_engine(database_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin_engine.connect() as connection:
+            exists = connection.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": database_url.database},
+            )
+            if not exists:
+                connection.execute(text(f'CREATE DATABASE "{database_url.database}"'))
+    finally:
+        admin_engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def test_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        database_url=TEST_DATABASE_URL,
+        jwt_secret="integration-tests-jwt-secret-0123456789abcdef",
+        storage_backend="memory",
+    )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database(test_settings: Settings) -> Iterator[Engine]:
+    """Separate database for integration tests, migrated to the latest revision once per run."""
+    _create_database_if_missing(test_settings.database_url)
+    alembic_config = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    alembic_config.set_main_option("sqlalchemy.url", test_settings.database_url)
+    command.upgrade(alembic_config, "head")
+
+    engine = create_engine(test_settings.database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def clean_tables(database: Engine) -> Iterator[None]:
+    """Empty every table after each test so tests never see each other's data."""
+    yield
+    table_names = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with database.begin() as connection:
+        connection.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
+
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    with TestClient(create_app(get_settings())) as test_client:
+def client(test_settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(test_settings)) as test_client:
         yield test_client
 
 

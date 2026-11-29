@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.database import DatabaseManager
 from app.main import create_app
 from app.models.page import Page
@@ -20,11 +20,9 @@ def test_ready_against_real_postgresql(client: TestClient) -> None:
     assert response.json() == {"status": "ready", "database": "ok"}
 
 
-def test_ready_returns_503_when_postgresql_unreachable() -> None:
-    bad_settings = Settings(
-        _env_file=None,
-        database_url="postgresql+psycopg://projecthub:projecthub@127.0.0.1:59999/projecthub?connect_timeout=1",
-        storage_backend="memory",
+def test_ready_returns_503_when_postgresql_unreachable(test_settings: Settings) -> None:
+    bad_settings = test_settings.model_copy(
+        update={"database_url": "postgresql+psycopg://projecthub:projecthub@127.0.0.1:59999/projecthub?connect_timeout=1"},
     )
     with TestClient(create_app(bad_settings)) as client:
         response = client.get("/ready")
@@ -33,8 +31,8 @@ def test_ready_returns_503_when_postgresql_unreachable() -> None:
     assert response.json() == {"status": "unavailable", "database": "unavailable"}
 
 
-def test_migrations_created_all_tables() -> None:
-    db_manager = DatabaseManager.from_settings(get_settings())
+def test_migrations_created_all_tables(test_settings: Settings) -> None:
+    db_manager = DatabaseManager.from_settings(test_settings)
     try:
         existing_tables = set(inspect(db_manager.engine).get_table_names())
     finally:

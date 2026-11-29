@@ -52,6 +52,8 @@ jobs:
           --health-retries=10
     env:
       DATABASE_URL: postgresql+psycopg://projecthub:projecthub@localhost:5432/projecthub
+      TEST_DATABASE_URL: postgresql+psycopg://projecthub:projecthub@localhost:5432/projecthub
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123
       STORAGE_BACKEND: memory
     steps:
       - uses: actions/checkout@v5
@@ -66,8 +68,12 @@ jobs:
       - name: Sync dependencies (incl. dev)
         run: uv sync --all-groups --frozen
 
-      - name: Apply Alembic migrations
-        run: uv run alembic upgrade head
+      - name: Check migrations (upgrade, model drift, full downgrade and upgrade)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
 
       - run: uv run pytest
 
