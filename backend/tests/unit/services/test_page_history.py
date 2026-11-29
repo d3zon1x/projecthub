@@ -33,6 +33,8 @@ def _version_created(ago: timedelta) -> PageVersion:
 
 
 def test_snapshot_saves_current_state(history: PageHistory, versions: MagicMock, page: Page) -> None:
+    versions.save_snapshot.return_value = (MagicMock(spec=PageVersion), True)
+
     assert history.snapshot(page) is versions.save_snapshot.return_value
 
     versions.save_snapshot.assert_called_once_with(page)

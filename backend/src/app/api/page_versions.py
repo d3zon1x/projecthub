@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.api.pages import PageHistoryDep, PageServiceDep
 from app.core.dependencies import CurrentUser, SessionDep
@@ -36,16 +36,23 @@ PAGE_ERRORS = error_responses(status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORB
     "",
     response_model=PageVersionResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={**PAGE_ERRORS, **REVISION_CONFLICT_RESPONSE},
+    responses={
+        status.HTTP_200_OK: {"model": PageVersionResponse, "description": "This revision was already saved"},
+        **PAGE_ERRORS,
+        **REVISION_CONFLICT_RESPONSE,
+    },
 )
 def create_version(
     page_id: IdPath,
     payload: BaseRevisionRequest,
     current_user: CurrentUser,
     service: PageVersionServiceDep,
+    response: Response,
 ) -> PageVersionResponse:
-    """Save the current state of the page as a version (returns the existing one if already saved)."""
-    version = service.create(page_id=page_id, user_id=current_user.id, base_revision=payload.base_revision)
+    """Save the current state of the page as a version: 201 if created, 200 if it already existed."""
+    version, created = service.create(page_id=page_id, user_id=current_user.id, base_revision=payload.base_revision)
+    if not created:
+        response.status_code = status.HTTP_200_OK
     return PageVersionResponse.from_version(version)
 
 

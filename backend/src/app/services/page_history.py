@@ -12,8 +12,8 @@ class PageHistory:
         self._versions = versions
         self._snapshot_interval = snapshot_interval
 
-    def snapshot(self, page: Page) -> PageVersion:
-        """Save the page's current state (idempotent per revision)."""
+    def snapshot(self, page: Page) -> tuple[PageVersion, bool]:
+        """Save the page's current state; returns the version and whether it was newly created."""
         return self._versions.save_snapshot(page)
 
     def snapshot_before_edit(self, page: Page, *, editor_id: int) -> None:

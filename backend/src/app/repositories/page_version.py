@@ -38,8 +38,12 @@ class PageVersionRepository:
         )
         return self._session.scalar(stmt)
 
-    def save_snapshot(self, page: Page) -> PageVersion:
-        """Store the page's current state as a version; a revision that is already saved is reused."""
+    def save_snapshot(self, page: Page) -> tuple[PageVersion, bool]:
+        """Store the page's current state as a version.
+
+        Returns the version and ``True`` if it was inserted, or the existing one and ``False`` if this
+        revision was already saved (``ON CONFLICT DO NOTHING`` keeps concurrent snapshots from failing).
+        """
         stmt = (
             insert(PageVersion)
             .values(
@@ -50,11 +54,12 @@ class PageVersionRepository:
                 created_by=page.updated_by,
             )
             .on_conflict_do_nothing(constraint="uq_page_versions_page_id_revision")
+            .returning(PageVersion.id)
         )
-        self._session.execute(stmt)
+        created = self._session.scalar(stmt) is not None
         saved = (
             select(PageVersion)
             .options(joinedload(PageVersion.author))
             .where(PageVersion.page_id == page.id, PageVersion.revision == page.revision)
         )
-        return self._session.scalars(saved).one()
+        return self._session.scalars(saved).one(), created

@@ -15,6 +15,12 @@ class PageSearchResult:
     snippet: str
 
 
+def require_revision(page: Page, base_revision: int) -> None:
+    """Fail fast when the client's ``base_revision`` is not the page's current revision."""
+    if page.revision != base_revision:
+        raise StaleRevisionError(current_revision=page.revision)
+
+
 class PageService:
     def __init__(
         self,
@@ -74,12 +80,22 @@ class PageService:
     ) -> Page:
         """Apply an edit made on top of ``base_revision``, saving the previous state as a version when due."""
         page = self.get(page_id=page_id, user_id=user_id)
-        if page.revision != base_revision:
-            raise StaleRevisionError(current_revision=page.revision)
-
+        require_revision(page, base_revision)
         self._history.snapshot_before_edit(page, editor_id=user_id)
+        return self.save_edit(page, user_id=user_id, base_revision=base_revision, title=title, content_md=content_md)
+
+    def save_edit(
+        self,
+        page: Page,
+        *,
+        user_id: int,
+        base_revision: int,
+        title: str | None,
+        content_md: str | None,
+    ) -> Page:
+        """Write a new revision with one atomic ``UPDATE ... WHERE revision = :base_revision`` and commit."""
         updated = self._pages.update_if_revision_matches(
-            page_id=page_id,
+            page_id=page.id,
             base_revision=base_revision,
             updated_by=user_id,
             title=title,

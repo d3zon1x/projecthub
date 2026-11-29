@@ -57,10 +57,11 @@ def test_create_saves_snapshot_and_commits(
     history: MagicMock,
     session: MagicMock,
     page: Page,
+    version: PageVersion,
 ) -> None:
-    created = service.create(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=5)
+    history.snapshot.return_value = (version, True)
 
-    assert created is history.snapshot.return_value
+    assert service.create(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=5) == (version, True)
     history.snapshot.assert_called_once_with(page)
     session.commit.assert_called_once_with()
 
@@ -101,11 +102,23 @@ def test_restore_snapshots_current_state_then_applies_version(
     restored = service.restore(page_id=PAGE_ID, version_id=VERSION_ID, user_id=PARTICIPANT_ID, base_revision=5)
 
     history.snapshot.assert_called_once_with(page)
-    pages.update.assert_called_once_with(
-        page_id=PAGE_ID,
+    pages.save_edit.assert_called_once_with(
+        page,
         user_id=PARTICIPANT_ID,
         base_revision=5,
         title="Old home",
         content_md="Before",
     )
-    assert restored is pages.update.return_value
+    assert restored is pages.save_edit.return_value
+
+
+def test_restore_with_stale_revision_fails_before_any_snapshot(
+    service: PageVersionService,
+    pages: MagicMock,
+    history: MagicMock,
+) -> None:
+    with pytest.raises(StaleRevisionError):
+        service.restore(page_id=PAGE_ID, version_id=VERSION_ID, user_id=PARTICIPANT_ID, base_revision=4)
+
+    history.snapshot.assert_not_called()
+    pages.get.assert_called_once_with(page_id=PAGE_ID, user_id=PARTICIPANT_ID)

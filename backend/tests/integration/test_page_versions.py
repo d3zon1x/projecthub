@@ -72,6 +72,7 @@ def test_explicit_snapshot_and_full_version(client: TestClient, owner: Registere
 
     assert created.status_code == 201
     assert created.json()["revision"] == 2
+    assert repeated.status_code == 200
     assert repeated.json()["id"] == created.json()["id"]
 
     fetched = client.get(f"/api/v1/pages/{page_id}/versions/{created.json()['id']}", headers=owner.headers)
