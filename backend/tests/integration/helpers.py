@@ -5,6 +5,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 PASSWORD = "StrongPassword123!"
+MAX_DB_ID = 2**31 - 1
+"""Largest PostgreSQL INTEGER id: valid input that no test row will ever reach."""
 
 
 @dataclass(frozen=True, slots=True)

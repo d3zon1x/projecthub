@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import CurrentUser, SessionDep
 from app.core.openapi import error_responses
+from app.core.types import IdPath
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
 from app.schemas.project import AddMemberRequest, MemberResponse, ProjectResponse, ProjectUpsertRequest
@@ -60,7 +61,7 @@ def list_projects(current_user: CurrentUser, service: ProjectServiceDep) -> list
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def get_project(project_id: int, current_user: CurrentUser, service: ProjectServiceDep) -> ProjectResponse:
+def get_project(project_id: IdPath, current_user: CurrentUser, service: ProjectServiceDep) -> ProjectResponse:
     access = service.get(project_id=project_id, user_id=current_user.id)
     return ProjectResponse.from_project(access.project, access.role)
 
@@ -75,7 +76,7 @@ def get_project(project_id: int, current_user: CurrentUser, service: ProjectServ
     ),
 )
 def update_project(
-    project_id: int,
+    project_id: IdPath,
     payload: ProjectUpsertRequest,
     current_user: CurrentUser,
     service: ProjectServiceDep,
@@ -98,7 +99,7 @@ def update_project(
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def delete_project(project_id: int, current_user: CurrentUser, service: ProjectServiceDep) -> None:
+def delete_project(project_id: IdPath, current_user: CurrentUser, service: ProjectServiceDep) -> None:
     service.delete(project_id=project_id, user_id=current_user.id)
 
 
@@ -114,7 +115,7 @@ def delete_project(project_id: int, current_user: CurrentUser, service: ProjectS
     ),
 )
 def add_project_member(
-    project_id: int,
+    project_id: IdPath,
     payload: AddMemberRequest,
     current_user: CurrentUser,
     service: ProjectServiceDep,

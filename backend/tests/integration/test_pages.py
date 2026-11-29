@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.integration.helpers import RegisteredUser, RegisterUser, create_page, create_project
+from tests.integration.helpers import MAX_DB_ID, RegisteredUser, RegisterUser, create_page, create_project
 
 pytestmark = pytest.mark.integration
 
@@ -120,7 +120,7 @@ def test_outsider_gets_403_and_missing_page_404(
         client.post(f"/api/v1/projects/{project_id}/pages", headers=outsider.headers, json={"title": "X"}).status_code
         == 403
     )
-    assert client.get("/api/v1/pages/999999", headers=owner.headers).status_code == 404
+    assert client.get(f"/api/v1/pages/{MAX_DB_ID}", headers=owner.headers).status_code == 404
 
 
 def test_parent_from_another_project_is_rejected(

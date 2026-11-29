@@ -5,6 +5,7 @@ from typing import cast
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
@@ -52,10 +53,16 @@ def _domain_error_handler(status_code: int) -> ExceptionHandler:
     return handle
 
 
+async def _data_error_handler(_: Request, __: Exception) -> JSONResponse:
+    """Safety net: a value PostgreSQL rejects (out of range, invalid text) is the client's fault, not a 500."""
+    return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": "Invalid input value"})
+
+
 def _register_exception_handlers(app: FastAPI) -> None:
     """Translate domain errors to HTTP responses; subclasses are matched through their base class."""
     for error_type, status_code in ERROR_STATUS_CODES.items():
         app.add_exception_handler(error_type, _domain_error_handler(status_code))
+    app.add_exception_handler(DataError, _data_error_handler)
 
 
 def _build_api_router() -> APIRouter:

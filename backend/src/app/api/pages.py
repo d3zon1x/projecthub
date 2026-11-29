@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.dependencies import CurrentUser, SessionDep, SettingsDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
+from app.core.types import DbText, IdPath
 from app.repositories.page import PageRepository
 from app.repositories.page_version import PageVersionRepository
 from app.repositories.project import ProjectRepository
@@ -58,7 +59,7 @@ PageServiceDep = Annotated[PageService, Depends(get_page_service)]
     ),
 )
 def create_page(
-    project_id: int,
+    project_id: IdPath,
     payload: PageCreateRequest,
     current_user: CurrentUser,
     service: PageServiceDep,
@@ -73,7 +74,7 @@ def create_page(
 
 
 SearchQuery = Annotated[
-    str | None,
+    DbText | None,
     Query(
         min_length=1,
         max_length=200,
@@ -92,7 +93,7 @@ SearchQuery = Annotated[
     ),
 )
 def list_pages(
-    project_id: int,
+    project_id: IdPath,
     current_user: CurrentUser,
     service: PageServiceDep,
     q: SearchQuery = None,
@@ -115,7 +116,7 @@ def list_pages(
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def list_trash(project_id: int, current_user: CurrentUser, service: PageServiceDep) -> list[TrashedPageResponse]:
+def list_trash(project_id: IdPath, current_user: CurrentUser, service: PageServiceDep) -> list[TrashedPageResponse]:
     pages = service.list_trash(project_id=project_id, user_id=current_user.id)
     return [TrashedPageResponse.model_validate(page) for page in pages]
 
@@ -129,7 +130,7 @@ def list_trash(project_id: int, current_user: CurrentUser, service: PageServiceD
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def get_page(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> PageResponse:
+def get_page(page_id: IdPath, current_user: CurrentUser, service: PageServiceDep) -> PageResponse:
     page = service.get(page_id=page_id, user_id=current_user.id)
     return PageResponse.model_validate(page)
 
@@ -147,7 +148,7 @@ def get_page(page_id: int, current_user: CurrentUser, service: PageServiceDep) -
     },
 )
 def update_page(
-    page_id: int,
+    page_id: IdPath,
     payload: PageUpdateRequest,
     current_user: CurrentUser,
     service: PageServiceDep,
@@ -173,7 +174,7 @@ def update_page(
     ),
 )
 def move_page(
-    page_id: int,
+    page_id: IdPath,
     payload: PageMoveRequest,
     current_user: CurrentUser,
     service: PageServiceDep,
@@ -196,7 +197,7 @@ def move_page(
         status.HTTP_404_NOT_FOUND,
     ),
 )
-def move_page_to_trash(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> None:
+def move_page_to_trash(page_id: IdPath, current_user: CurrentUser, service: PageServiceDep) -> None:
     """Soft-delete the page and its descendants."""
     service.move_to_trash(page_id=page_id, user_id=current_user.id)
 
@@ -211,7 +212,7 @@ def move_page_to_trash(page_id: int, current_user: CurrentUser, service: PageSer
         status.HTTP_409_CONFLICT,
     ),
 )
-def restore_page(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> PageResponse:
+def restore_page(page_id: IdPath, current_user: CurrentUser, service: PageServiceDep) -> PageResponse:
     """Restore the page with its descendants; it goes to the root if its parent is still in the trash."""
     page = service.restore(page_id=page_id, user_id=current_user.id)
     return PageResponse.model_validate(page)
@@ -227,6 +228,6 @@ def restore_page(page_id: int, current_user: CurrentUser, service: PageServiceDe
         status.HTTP_409_CONFLICT,
     ),
 )
-def delete_page_permanently(page_id: int, current_user: CurrentUser, service: PageServiceDep) -> None:
+def delete_page_permanently(page_id: IdPath, current_user: CurrentUser, service: PageServiceDep) -> None:
     """Delete a trashed page and its descendants for good."""
     service.delete_permanently(page_id=page_id, user_id=current_user.id)

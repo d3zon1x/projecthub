@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.types import DbText
+
 
 class RegisterRequest(BaseModel):
     login: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
@@ -10,7 +12,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    login: str = Field(min_length=1, max_length=64)
+    login: DbText = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
 
 

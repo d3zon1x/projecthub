@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, status
 from app.api.pages import PageHistoryDep, PageServiceDep
 from app.core.dependencies import CurrentUser, SessionDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
+from app.core.types import IdPath
 from app.repositories.page_version import PageVersionRepository
 from app.schemas.page import PageResponse
 from app.schemas.page_version import BaseRevisionRequest, PageVersionResponse, PageVersionSummaryResponse
@@ -38,7 +39,7 @@ PAGE_ERRORS = error_responses(status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORB
     responses={**PAGE_ERRORS, **REVISION_CONFLICT_RESPONSE},
 )
 def create_version(
-    page_id: int,
+    page_id: IdPath,
     payload: BaseRevisionRequest,
     current_user: CurrentUser,
     service: PageVersionServiceDep,
@@ -50,7 +51,7 @@ def create_version(
 
 @router.get("", response_model=list[PageVersionSummaryResponse], responses=PAGE_ERRORS)
 def list_versions(
-    page_id: int,
+    page_id: IdPath,
     current_user: CurrentUser,
     service: PageVersionServiceDep,
 ) -> list[PageVersionSummaryResponse]:
@@ -61,8 +62,8 @@ def list_versions(
 
 @router.get("/{version_id}", response_model=PageVersionResponse, responses=PAGE_ERRORS)
 def get_version(
-    page_id: int,
-    version_id: int,
+    page_id: IdPath,
+    version_id: IdPath,
     current_user: CurrentUser,
     service: PageVersionServiceDep,
 ) -> PageVersionResponse:
@@ -76,8 +77,8 @@ def get_version(
     responses={**PAGE_ERRORS, **REVISION_CONFLICT_RESPONSE},
 )
 def restore_version(
-    page_id: int,
-    version_id: int,
+    page_id: IdPath,
+    version_id: IdPath,
     payload: BaseRevisionRequest,
     current_user: CurrentUser,
     service: PageVersionServiceDep,

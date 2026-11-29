@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DataError
 
 from app.core.config import Settings
 from app.core.exceptions import (
@@ -53,3 +54,16 @@ def test_openapi_documents_error_responses(settings: Settings) -> None:
     assert delete_responses["403"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ErrorResponse"
     }
+
+
+def test_database_data_errors_are_reported_as_bad_request(settings: Settings) -> None:
+    app = create_app(settings)
+
+    @app.get("/_test/data-error")
+    def _raise_data_error() -> None:
+        raise DataError("SELECT 1", {}, Exception("value out of range"))
+
+    response = TestClient(app).get("/_test/data-error")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid input value"}

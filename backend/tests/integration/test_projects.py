@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.integration.helpers import RegisterUser
+from tests.integration.helpers import MAX_DB_ID, RegisterUser
 
 pytestmark = pytest.mark.integration
 
@@ -31,7 +31,7 @@ def test_projects_crud_roles_and_members_flow(client: TestClient, register_user:
     assert outsider_view.status_code == 403
     assert outsider_view.json() == {"detail": "User has no access to this project"}
 
-    missing = client.get("/api/v1/projects/999999", headers=owner.headers)
+    missing = client.get(f"/api/v1/projects/{MAX_DB_ID}", headers=owner.headers)
     assert missing.status_code == 404
     assert missing.json() == {"detail": "Project not found"}
 

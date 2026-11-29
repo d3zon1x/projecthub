@@ -3,12 +3,13 @@ from typing import Self
 
 from pydantic import BaseModel, Field
 
+from app.core.types import DbText
 from app.models.project import Project, ProjectRole
 
 
 class ProjectUpsertRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    description: str = Field(default="", max_length=4000)
+    name: DbText = Field(min_length=1, max_length=120)
+    description: DbText = Field(default="", max_length=4000)
 
 
 class ProjectResponse(BaseModel):
@@ -32,7 +33,7 @@ class ProjectResponse(BaseModel):
 
 
 class AddMemberRequest(BaseModel):
-    login: str = Field(min_length=1, max_length=64)
+    login: DbText = Field(min_length=1, max_length=64)
 
 
 class MemberResponse(BaseModel):

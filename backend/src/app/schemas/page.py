@@ -3,17 +3,21 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.types import DbId, DbText
 from app.models.page import Page
+
+MAX_CONTENT_LENGTH = 1_000_000
+"""Maximum Markdown length in characters; every version stores another copy of the content."""
 
 
 class PageCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    parent_id: int | None = None
+    title: DbText = Field(min_length=1, max_length=200)
+    parent_id: DbId | None = None
 
 
 class PageUpdateRequest(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    content_md: str | None = None
+    title: DbText | None = Field(default=None, min_length=1, max_length=200)
+    content_md: DbText | None = Field(default=None, max_length=MAX_CONTENT_LENGTH)
     base_revision: int = Field(ge=1, description="Revision the client's edit is based on")
 
     @model_validator(mode="after")
@@ -24,7 +28,7 @@ class PageUpdateRequest(BaseModel):
 
 
 class PageMoveRequest(BaseModel):
-    parent_id: int | None = Field(description="New parent page, or null to move the page to the project root")
+    parent_id: DbId | None = Field(description="New parent page, or null to move the page to the project root")
     position: int = Field(ge=0, description="Index among the new siblings; larger values place the page last")
 
 
