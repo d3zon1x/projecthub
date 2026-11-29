@@ -18,6 +18,38 @@ def _invite(client: TestClient, owner: RegisteredUser, project_id: int, login: s
     return int(response.status_code)
 
 
+def test_members_are_listed_owner_first_then_by_login(
+    client: TestClient,
+    register_user: RegisterUser,
+    owner: RegisteredUser,
+    participant: RegisteredUser,
+    project_id: int,
+) -> None:
+    other = register_user("aaa")
+    _invite(client, owner, project_id, other.login)
+
+    response = client.get(f"/api/v1/projects/{project_id}/members", headers=participant.headers)
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"project_id": project_id, "login": owner.login, "role": "owner"},
+        {"project_id": project_id, "login": other.login, "role": "participant"},
+        {"project_id": project_id, "login": participant.login, "role": "participant"},
+    ]
+
+
+def test_members_list_requires_membership(
+    client: TestClient,
+    register_user: RegisterUser,
+    project_id: int,
+) -> None:
+    outsider = register_user("outsider")
+
+    response = client.get(f"/api/v1/projects/{project_id}/members", headers=outsider.headers)
+
+    assert response.status_code == 403
+
+
 def test_removed_participant_immediately_loses_access(
     client: TestClient,
     owner: RegisteredUser,

@@ -112,6 +112,22 @@ def test_delete_removes_attachment_files_after_commit(
     assert events == ["commit", "delete a", "delete b"]
 
 
+def test_list_members_is_allowed_for_participant(service: ProjectService, projects: MagicMock) -> None:
+    projects.list_members.return_value = [("alice", ProjectRole.OWNER), ("bob", ProjectRole.PARTICIPANT)]
+
+    members = service.list_members(project_id=PROJECT_ID, user_id=PARTICIPANT_ID)
+
+    assert members == [("alice", ProjectRole.OWNER), ("bob", ProjectRole.PARTICIPANT)]
+    projects.list_members.assert_called_once_with(PROJECT_ID)
+
+
+def test_list_members_rejects_outsider(service: ProjectService, projects: MagicMock) -> None:
+    with pytest.raises(PermissionDeniedError):
+        service.list_members(project_id=PROJECT_ID, user_id=OUTSIDER_ID)
+
+    projects.list_members.assert_not_called()
+
+
 def test_add_member_rejects_participant(service: ProjectService, users: MagicMock) -> None:
     with pytest.raises(PermissionDeniedError, match="Only the project owner can add members"):
         service.add_member(project_id=PROJECT_ID, user_id=PARTICIPANT_ID, login="bob")

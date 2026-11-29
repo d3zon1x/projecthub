@@ -106,6 +106,25 @@ def delete_project(project_id: IdPath, current_user: CurrentUser, service: Proje
     service.delete(project_id=project_id, user_id=current_user.id)
 
 
+@router.get(
+    "/{project_id}/members",
+    response_model=list[MemberResponse],
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+    ),
+)
+def list_project_members(
+    project_id: IdPath,
+    current_user: CurrentUser,
+    service: ProjectServiceDep,
+) -> list[MemberResponse]:
+    """Members of the project: the owner first, then participants by login."""
+    members = service.list_members(project_id=project_id, user_id=current_user.id)
+    return [MemberResponse(project_id=project_id, login=login, role=role) for login, role in members]
+
+
 @router.post(
     "/{project_id}/members",
     response_model=MemberResponse,

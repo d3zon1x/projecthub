@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import add_unless_duplicate
 from app.models.project import Project, ProjectMember, ProjectRole
+from app.models.user import User
 
 
 class ProjectRepository:
@@ -18,6 +19,16 @@ class ProjectRepository:
             ProjectMember.user_id == user_id,
         )
         return self._session.scalar(stmt)
+
+    def list_members(self, project_id: int) -> list[tuple[str, ProjectRole]]:
+        """Logins and roles of the project's members: the owner first, then participants by login."""
+        stmt = (
+            select(User.login, ProjectMember.role)
+            .join(ProjectMember, ProjectMember.user_id == User.id)
+            .where(ProjectMember.project_id == project_id)
+            .order_by(ProjectMember.role != ProjectRole.OWNER, User.login)
+        )
+        return [(login, role) for login, role in self._session.execute(stmt)]
 
     def list_for_user(self, user_id: int) -> list[tuple[Project, ProjectRole]]:
         stmt = (

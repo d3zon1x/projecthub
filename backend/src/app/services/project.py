@@ -56,6 +56,10 @@ class ProjectService:
         self._session.commit()
         delete_objects_quietly(self._storage, storage_keys)
 
+    def list_members(self, *, project_id: int, user_id: int) -> list[tuple[str, ProjectRole]]:
+        self._permissions.require_member(project_id=project_id, user_id=user_id)
+        return self._projects.list_members(project_id)
+
     def add_member(self, *, project_id: int, user_id: int, login: str) -> ProjectMember:
         self._permissions.require_owner(project_id=project_id, user_id=user_id, action="add members")
 
