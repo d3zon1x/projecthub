@@ -6,9 +6,6 @@ describe('toast store', () => {
   });
 
   afterEach(() => {
-    getToasts().forEach((item) => {
-      toast.dismiss(item.id);
-    });
     vi.useRealTimers();
   });
 

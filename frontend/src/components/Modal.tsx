@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { IconButton } from './IconButton';
 
@@ -21,6 +21,8 @@ interface ModalProps {
 
 const dialogSizes = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl' };
 
+const FOCUSABLE = 'input:not([readonly]), textarea, select, button, [href], [tabindex="0"]';
+
 export function Modal({
   open,
   onOpenChange,
@@ -32,6 +34,19 @@ export function Modal({
   size = 'md',
   dismissible = true,
 }: ModalProps) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+
+  /** Start on the first field or footer button, not on the header's close button. */
+  const focusBody = (event: Event) => {
+    event.preventDefault();
+    const target =
+      bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+      footerRef.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+      contentRef.current;
+    target?.focus();
+  };
   const preventDismiss = dismissible
     ? undefined
     : (event: Event) => {
@@ -43,6 +58,8 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
         <Dialog.Content
+          ref={contentRef}
+          onOpenAutoFocus={focusBody}
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={preventDismiss}
           onPointerDownOutside={preventDismiss}
@@ -74,9 +91,16 @@ export function Modal({
               </Dialog.Close>
             )}
           </header>
-          {children && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>}
+          {children && (
+            <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+              {children}
+            </div>
+          )}
           {footer && (
-            <footer className="flex justify-end gap-2 border-t border-border px-4 py-3">
+            <footer
+              ref={footerRef}
+              className="flex justify-end gap-2 border-t border-border px-4 py-3"
+            >
               {footer}
             </footer>
           )}
