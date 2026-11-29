@@ -9,7 +9,7 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 **Available**
 - Registration and login with JWT access tokens (1 hour)
 - Projects: create, list, view, update, delete
-- Project members: the owner adds registered users by login
+- Project members: the owner adds registered users by login and removes participants; a participant can leave
 - Roles: `owner` (full control) and `participant` (read and edit, cannot delete the project or add members)
 - Markdown pages: create (optionally nested under a parent page), list, read, edit
 - Optimistic locking: every edit sends `base_revision`; a stale edit gets `409` with `current_revision`
@@ -164,6 +164,7 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `PUT` | `/api/v1/projects/{project_id}` | Update name and description | member |
 | `DELETE` | `/api/v1/projects/{project_id}` | Delete the project | owner |
 | `POST` | `/api/v1/projects/{project_id}/members` | Add a member by login | owner |
+| `DELETE` | `/api/v1/projects/{project_id}/members/{login}` | Remove a participant (owner) or leave the project (own login); the owner cannot be removed | member |
 | `POST` | `/api/v1/projects/{project_id}/pages` | Create a page (`title`, optional `parent_id`) | member |
 | `GET` | `/api/v1/projects/{project_id}/pages` | Flat list of pages without content, ordered by parent and position | member |
 | `GET` | `/api/v1/projects/{project_id}/pages?q=...&limit=20` | Full-text search, best match first, with `snippet` (`limit` ≤ 100) | member |

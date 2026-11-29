@@ -1,10 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Path, status
 
 from app.core.dependencies import CurrentUser, SessionDep, StorageDep
 from app.core.openapi import error_responses
-from app.core.types import IdPath
+from app.core.types import DbText, IdPath
 from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
@@ -125,3 +125,22 @@ def add_project_member(
 ) -> MemberResponse:
     member = service.add_member(project_id=project_id, user_id=current_user.id, login=payload.login)
     return MemberResponse(project_id=member.project_id, login=payload.login, role=member.role)
+
+
+@router.delete(
+    "/{project_id}/members/{login}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(
+        status.HTTP_401_UNAUTHORIZED,
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+    ),
+)
+def remove_project_member(
+    project_id: IdPath,
+    login: Annotated[DbText, Path(min_length=1, max_length=64)],
+    current_user: CurrentUser,
+    service: ProjectServiceDep,
+) -> None:
+    """The owner removes a participant, or a participant leaves the project (their own login)."""
+    service.remove_member(project_id=project_id, user_id=current_user.id, login=login)

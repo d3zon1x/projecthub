@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
 from app.models.project import ProjectMember, ProjectRole
 from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
@@ -71,3 +71,21 @@ class ProjectService:
             raise ConflictError("User is already a member of the project")
         self._session.commit()
         return member
+
+    def remove_member(self, *, project_id: int, user_id: int, login: str) -> None:
+        """Remove a participant. The owner may remove anyone but themselves; a participant may only leave."""
+        access = self._permissions.require_member(project_id=project_id, user_id=user_id)
+
+        target = self._users.get_by_login(login)
+        target_role = (
+            None if target is None else self._projects.get_member_role(project_id=project_id, user_id=target.id)
+        )
+        if target is None or target_role is None:
+            raise NotFoundError("Member not found")
+        if target_role == ProjectRole.OWNER:
+            raise PermissionDeniedError("The project owner cannot be removed")
+        if access.role != ProjectRole.OWNER and target.id != user_id:
+            raise PermissionDeniedError("Only the project owner can remove other members")
+
+        self._projects.remove_member(project_id=project_id, user_id=target.id)
+        self._session.commit()

@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.database import add_unless_duplicate
@@ -52,3 +52,7 @@ class ProjectRepository:
         if not add_unless_duplicate(self._session, member):
             return None
         return member
+
+    def remove_member(self, *, project_id: int, user_id: int) -> None:
+        stmt = delete(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
+        self._session.execute(stmt)

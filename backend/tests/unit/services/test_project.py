@@ -172,3 +172,77 @@ def test_add_member_losing_a_race_reports_conflict(
         service.add_member(project_id=PROJECT_ID, user_id=OWNER_ID, login="carol")
 
     session.commit.assert_not_called()
+
+
+SECOND_PARTICIPANT_ID = 4
+
+
+@pytest.fixture
+def members(projects: MagicMock, users: MagicMock) -> dict[str, int]:
+    """Logins of the sample project's members (plus one registered non-member) mapped to user ids."""
+    ids = {"olivia": OWNER_ID, "pat": PARTICIPANT_ID, "sam": SECOND_PARTICIPANT_ID, "outsider": OUTSIDER_ID}
+    roles = {
+        OWNER_ID: ProjectRole.OWNER,
+        PARTICIPANT_ID: ProjectRole.PARTICIPANT,
+        SECOND_PARTICIPANT_ID: ProjectRole.PARTICIPANT,
+    }
+    users.get_by_login.side_effect = lambda login: (
+        User(id=ids[login], login=login, password_hash="hash") if login in ids else None
+    )
+    projects.get_member_role.side_effect = lambda *, project_id, user_id: roles.get(user_id)
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("caller_id", "login"),
+    [(OWNER_ID, "pat"), (PARTICIPANT_ID, "pat")],
+    ids=["owner-removes-participant", "participant-leaves"],
+)
+def test_remove_member_is_allowed(
+    service: ProjectService,
+    projects: MagicMock,
+    session: MagicMock,
+    members: dict[str, int],
+    caller_id: int,
+    login: str,
+) -> None:
+    service.remove_member(project_id=PROJECT_ID, user_id=caller_id, login=login)
+
+    projects.remove_member.assert_called_once_with(project_id=PROJECT_ID, user_id=members[login])
+    session.commit.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    ("caller_id", "login", "error", "message"),
+    [
+        (PARTICIPANT_ID, "sam", PermissionDeniedError, "Only the project owner can remove other members"),
+        (OWNER_ID, "olivia", PermissionDeniedError, "The project owner cannot be removed"),
+        (PARTICIPANT_ID, "olivia", PermissionDeniedError, "The project owner cannot be removed"),
+        (OUTSIDER_ID, "pat", PermissionDeniedError, "User has no access to this project"),
+        (OWNER_ID, "outsider", NotFoundError, "Member not found"),
+        (OWNER_ID, "nobody", NotFoundError, "Member not found"),
+    ],
+    ids=[
+        "participant-removes-other",
+        "owner-removes-self",
+        "participant-removes-owner",
+        "outsider-caller",
+        "login-not-a-member",
+        "unknown-login",
+    ],
+)
+def test_remove_member_is_rejected(
+    service: ProjectService,
+    projects: MagicMock,
+    session: MagicMock,
+    members: dict[str, int],
+    caller_id: int,
+    login: str,
+    error: type[Exception],
+    message: str,
+) -> None:
+    with pytest.raises(error, match=message):
+        service.remove_member(project_id=PROJECT_ID, user_id=caller_id, login=login)
+
+    projects.remove_member.assert_not_called()
+    session.commit.assert_not_called()
