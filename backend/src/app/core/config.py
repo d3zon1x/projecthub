@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     max_file_size_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
 
+    version_snapshot_interval_seconds: int = Field(default=600, gt=0)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

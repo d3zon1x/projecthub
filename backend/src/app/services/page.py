@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ConflictError, NotFoundError, StaleRevisionError, ValidationError
 from app.models.page import Page
 from app.repositories.page import PageRepository
+from app.services.page_history import PageHistory
 from app.services.permissions import ProjectPermissions
 
 
@@ -15,10 +16,18 @@ class PageSearchResult:
 
 
 class PageService:
-    def __init__(self, *, session: Session, pages: PageRepository, permissions: ProjectPermissions) -> None:
+    def __init__(
+        self,
+        *,
+        session: Session,
+        pages: PageRepository,
+        permissions: ProjectPermissions,
+        history: PageHistory,
+    ) -> None:
         self._session = session
         self._pages = pages
         self._permissions = permissions
+        self._history = history
 
     def create(self, *, project_id: int, user_id: int, title: str, parent_id: int | None) -> Page:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
@@ -62,8 +71,12 @@ class PageService:
         title: str | None,
         content_md: str | None,
     ) -> Page:
+        """Apply an edit made on top of ``base_revision``, saving the previous state as a version when due."""
         page = self.get(page_id=page_id, user_id=user_id)
+        if page.revision != base_revision:
+            raise StaleRevisionError(current_revision=page.revision)
 
+        self._history.snapshot_before_edit(page, editor_id=user_id)
         updated = self._pages.update_if_revision_matches(
             page_id=page_id,
             base_revision=base_revision,

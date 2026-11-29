@@ -6,6 +6,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
 from app.main import create_app
 from app.models.page import Page
+from app.models.page_version import PageVersion
 from app.models.project import Project, ProjectMember
 from app.models.user import User
 
@@ -39,5 +40,11 @@ def test_migrations_created_all_tables() -> None:
     finally:
         db_manager.close()
 
-    expected_tables = {User.__tablename__, Project.__tablename__, ProjectMember.__tablename__, Page.__tablename__}
+    expected_tables = {
+        User.__tablename__,
+        Project.__tablename__,
+        ProjectMember.__tablename__,
+        Page.__tablename__,
+        PageVersion.__tablename__,
+    }
     assert expected_tables <= existing_tables

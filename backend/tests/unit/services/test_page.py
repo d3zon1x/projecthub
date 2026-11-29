@@ -13,6 +13,7 @@ from app.core.exceptions import (
 from app.models.page import Page
 from app.repositories.page import PageRepository
 from app.services.page import PageService
+from app.services.page_history import PageHistory
 from app.services.permissions import ProjectPermissions
 from tests.unit.constants import OUTSIDER_ID, PARTICIPANT_ID, PROJECT_ID
 
@@ -34,8 +35,14 @@ def pages(page: Page) -> MagicMock:
 
 
 @pytest.fixture
-def service(session: MagicMock, pages: MagicMock, projects: MagicMock) -> PageService:
-    return PageService(session=session, pages=pages, permissions=ProjectPermissions(projects))
+def history() -> MagicMock:
+    mock_history: MagicMock = create_autospec(PageHistory, instance=True)
+    return mock_history
+
+
+@pytest.fixture
+def service(session: MagicMock, pages: MagicMock, projects: MagicMock, history: MagicMock) -> PageService:
+    return PageService(session=session, pages=pages, permissions=ProjectPermissions(projects), history=history)
 
 
 def test_create_root_page_appends_after_last_sibling(
@@ -90,10 +97,18 @@ def test_get_rejects_outsider(service: PageService) -> None:
         service.get(page_id=PAGE_ID, user_id=OUTSIDER_ID)
 
 
-def test_update_commits_when_revision_matches(service: PageService, pages: MagicMock, session: MagicMock) -> None:
+def test_update_snapshots_previous_state_and_commits(
+    service: PageService,
+    pages: MagicMock,
+    session: MagicMock,
+    history: MagicMock,
+    page: Page,
+) -> None:
     pages.update_if_revision_matches.return_value = True
 
     service.update(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=3, title=None, content_md="# Hello")
+
+    history.snapshot_before_edit.assert_called_once_with(page, editor_id=PARTICIPANT_ID)
 
     pages.update_if_revision_matches.assert_called_once_with(
         page_id=PAGE_ID,
@@ -109,13 +124,34 @@ def test_update_with_stale_revision_reports_current_revision(
     service: PageService,
     pages: MagicMock,
     session: MagicMock,
+    history: MagicMock,
 ) -> None:
-    pages.update_if_revision_matches.return_value = False
-
     with pytest.raises(StaleRevisionError) as error:
         service.update(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=2, title="New", content_md=None)
 
     assert error.value.extra == {"current_revision": 3}
+    history.snapshot_before_edit.assert_not_called()
+    pages.update_if_revision_matches.assert_not_called()
+    session.commit.assert_not_called()
+
+
+def test_update_losing_a_race_reports_new_revision(
+    service: PageService,
+    pages: MagicMock,
+    session: MagicMock,
+) -> None:
+    pages.update_if_revision_matches.return_value = False
+
+    def concurrent_edit(reloaded: Page) -> Page:
+        reloaded.revision = 4
+        return reloaded
+
+    pages.reload.side_effect = concurrent_edit
+
+    with pytest.raises(StaleRevisionError) as error:
+        service.update(page_id=PAGE_ID, user_id=PARTICIPANT_ID, base_revision=3, title="New", content_md=None)
+
+    assert error.value.extra == {"current_revision": 4}
     session.commit.assert_not_called()
 
 

@@ -1,10 +1,12 @@
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.dependencies import CurrentUser, SessionDep
+from app.core.dependencies import CurrentUser, SessionDep, SettingsDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
 from app.repositories.page import PageRepository
+from app.repositories.page_version import PageVersionRepository
 from app.repositories.project import ProjectRepository
 from app.schemas.page import (
     PageCreateRequest,
@@ -16,16 +18,28 @@ from app.schemas.page import (
     TrashedPageResponse,
 )
 from app.services.page import PageService
+from app.services.page_history import PageHistory
 from app.services.permissions import ProjectPermissions
 
 router = APIRouter(tags=["pages"])
 
 
-def get_page_service(session: SessionDep) -> PageService:
+def get_page_history(session: SessionDep, settings: SettingsDep) -> PageHistory:
+    return PageHistory(
+        versions=PageVersionRepository(session),
+        snapshot_interval=timedelta(seconds=settings.version_snapshot_interval_seconds),
+    )
+
+
+PageHistoryDep = Annotated[PageHistory, Depends(get_page_history)]
+
+
+def get_page_service(session: SessionDep, history: PageHistoryDep) -> PageService:
     return PageService(
         session=session,
         pages=PageRepository(session),
         permissions=ProjectPermissions(ProjectRepository(session)),
+        history=history,
     )
 
 
