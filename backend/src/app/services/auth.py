@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, ValidationError
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.repositories.user import UserRepository
 
@@ -31,7 +31,8 @@ class AuthService:
 
     def login(self, *, login: str, password: str) -> AccessToken:
         user = self._users.get_by_login(login)
-        if user is None or not verify_password(password, user.password_hash):
+        password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
+        if not verify_password(password, password_hash) or user is None:
             raise AuthenticationError("Invalid login or password")
 
         return AccessToken(

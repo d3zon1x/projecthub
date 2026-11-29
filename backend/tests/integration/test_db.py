@@ -22,7 +22,9 @@ def test_ready_against_real_postgresql(client: TestClient) -> None:
 
 def test_ready_returns_503_when_postgresql_unreachable(test_settings: Settings) -> None:
     bad_settings = test_settings.model_copy(
-        update={"database_url": "postgresql+psycopg://projecthub:projecthub@127.0.0.1:59999/projecthub?connect_timeout=1"},
+        update={
+            "database_url": "postgresql+psycopg://projecthub:projecthub@127.0.0.1:59999/projecthub?connect_timeout=1"
+        },
     )
     with TestClient(create_app(bad_settings)) as client:
         response = client.get("/ready")

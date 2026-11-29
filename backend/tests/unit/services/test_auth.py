@@ -71,3 +71,24 @@ def test_login_rejects_invalid_credentials(
 
     with pytest.raises(AuthenticationError, match="Invalid login or password"):
         service.login(login="alice", password=password)
+
+
+def test_login_with_unknown_login_still_verifies_a_password_hash(
+    service: AuthService,
+    users: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unknown and known logins take the same time, so login existence does not leak through timing."""
+    verified_hashes: list[str] = []
+
+    def record_verification(password: str, password_hash: str) -> bool:
+        verified_hashes.append(password_hash)
+        return False
+
+    monkeypatch.setattr("app.services.auth.verify_password", record_verification)
+    users.get_by_login.return_value = None
+
+    with pytest.raises(AuthenticationError):
+        service.login(login="ghost", password=PASSWORD)
+
+    assert len(verified_hashes) == 1

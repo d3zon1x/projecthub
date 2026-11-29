@@ -16,6 +16,10 @@ def hash_password(plain_password: str) -> str:
     return _password_hasher.hash(plain_password)
 
 
+DUMMY_PASSWORD_HASH = hash_password("password-of-nobody")
+"""Verified when the login does not exist, so both failure paths cost one Argon2 check."""
+
+
 def verify_password(plain_password: str, password_hash: str) -> bool:
     return _password_hasher.verify(plain_password, password_hash)
 

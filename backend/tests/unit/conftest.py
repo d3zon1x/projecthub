@@ -14,6 +14,7 @@ from tests.unit.constants import OWNER_ID, PARTICIPANT_ID, PROJECT_ID
 def settings() -> Settings:
     return Settings(
         _env_file=None,
+        database_url="postgresql+psycopg://unit:unit@localhost:5432/unit-tests-never-connect",
         jwt_secret="test-secret-key-at-least-32-characters-long",
         jwt_expiry_seconds=3600,
         storage_backend="memory",
