@@ -2,16 +2,15 @@
 
 # Prefer uv from PATH; fall back to ~/.local/bin (default install location)
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
-HOST ?= 127.0.0.1
-PORT ?= 8000
+COMPOSE = docker compose --env-file .env.dev
 
 help:
 	@echo "Targets (uv-based):"
 	@echo "  make install / sync   Create .venv and install deps + project (incl. dev group)"
 	@echo "  make lock             Refresh uv.lock from pyproject.toml"
-	@echo "  make up               Build and start db + api (Docker Compose)"
+	@echo "  make up               Build and start db + localstack + api (Docker Compose)"
 	@echo "  make down             Stop Docker Compose stack"
-	@echo "  make dev / local      DB in Docker; API on host with --reload"
+	@echo "  make dev / local      DB + LocalStack in Docker; run the API on the host"
 	@echo "  make migrate          Apply Alembic migrations (alembic upgrade head)"
 	@echo "  make lint             ruff check + format --check + mypy --strict"
 	@echo "  make format           Auto-fix and format with ruff"
@@ -25,10 +24,10 @@ lock:
 	$(UV) lock
 
 up:
-	docker compose up --build -d
+	$(COMPOSE) up --build -d
 
 down:
-	docker compose down
+	$(COMPOSE) down
 
 lint:
 	$(UV) run ruff check src tests
@@ -50,6 +49,6 @@ migrate:
 
 # DB + LocalStack in Docker
 dev:
-	docker compose up -d db localstack
+	$(COMPOSE) up -d db localstack
 
 local: dev

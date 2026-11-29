@@ -19,9 +19,6 @@ services:
   localstack:
     image: localstack/localstack-pro:latest
     restart: unless-stopped
-    env_file:
-      - path: .env.dev
-        required: false
     environment:
       SERVICES: s3
       AWS_DEFAULT_REGION: us-east-1
@@ -41,9 +38,7 @@ services:
   api:
     build: .
     restart: unless-stopped
-    env_file:
-      - path: .env.dev
-        required: false
+    env_file: .env.dev
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-projecthub}:${POSTGRES_PASSWORD:-projecthub}@db:5432/${POSTGRES_DB:-projecthub}
       S3_ENDPOINT_URL: http://localstack:4566

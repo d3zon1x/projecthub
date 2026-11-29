@@ -54,22 +54,37 @@ frontend/           # (planned)
 
 ## Getting started
 
-Requirements: Docker and [uv](https://docs.astral.sh/uv/).
+Requirements: Docker, [uv](https://docs.astral.sh/uv/) and a free LocalStack account.
+
+### 1. Configure the environment
 
 ```bash
 cd backend
 cp .env.dev.example .env.dev
+```
+
+S3 runs locally on the `localstack/localstack-pro` image, which needs an auth token:
+
+1. Sign in at [app.localstack.cloud](https://app.localstack.cloud).
+2. Open **Auth Tokens** and copy your **Developer Auth Token**.
+3. Paste it into `backend/.env.dev` as `LOCALSTACK_AUTH_TOKEN=...`.
+
+`.env.dev` is git-ignored, so the token never ends up in the repository.
+
+### 2. Run the API on the host
+
+```bash
 make install     # create .venv and install dependencies
 make dev         # start PostgreSQL and LocalStack in Docker
 make migrate     # apply migrations
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
-Or run everything in Docker:
+### Or run the whole stack in Docker
 
 ```bash
-cd backend
-make up
+make up          # db, localstack and api; migrations run on api start
+make down        # stop the stack
 ```
 
 The API is served at `http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.

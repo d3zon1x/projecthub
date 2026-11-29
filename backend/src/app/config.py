@@ -16,8 +16,6 @@ class Settings(BaseSettings):
 
     app_env: Literal["dev", "prod"] = Field(default="dev")
     app_name: str = Field(default="ProjectHub API")
-    debug: bool = Field(default=True)
-    log_level: str = Field(default="INFO")
 
     database_url: str = Field(
         default="postgresql+psycopg://projecthub:projecthub@localhost:5432/projecthub",
