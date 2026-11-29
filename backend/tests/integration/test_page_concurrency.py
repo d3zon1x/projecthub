@@ -1,8 +1,6 @@
 """Page-tree changes that race each other must leave a consistent tree (see the per-project tree lock)."""
 
-import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -14,23 +12,11 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.database import DatabaseManager
 from app.repositories.page import PageRepository
-from tests.integration.helpers import MAX_DB_ID, RegisteredUser, create_page
+from tests.integration.helpers import MAX_DB_ID, RegisteredUser, create_page, run_together
 
 pytestmark = pytest.mark.integration
 
 ROUNDS = 10
-
-
-def _run_together(*requests: Callable[[], Response]) -> list[Response]:
-    """Start all requests at the same moment from separate threads."""
-    barrier = threading.Barrier(len(requests))
-
-    def run(request: Callable[[], Response]) -> Response:
-        barrier.wait()
-        return request()
-
-    with ThreadPoolExecutor(len(requests)) as pool:
-        return list(pool.map(run, requests))
 
 
 def _pages(engine: Engine, project_id: int) -> list[dict[str, Any]]:
@@ -72,7 +58,7 @@ def test_opposite_moves_never_create_a_cycle(
         first = create_page(client, owner, project_id, "First")["id"]
         second = create_page(client, owner, project_id, "Second")["id"]
 
-        responses = _run_together(_move(client, owner, first, second), _move(client, owner, second, first))
+        responses = run_together(_move(client, owner, first, second), _move(client, owner, second, first))
 
         assert sorted(response.status_code for response in responses) == [200, 400]
 
@@ -92,7 +78,7 @@ def test_trashing_a_parent_while_adding_a_child_leaves_no_orphans(
 ) -> None:
     for _ in range(ROUNDS):
         parent = create_page(client, owner, project_id, "Parent")["id"]
-        _run_together(_trash(client, owner, parent), _create_child(client, owner, project_id, parent))
+        run_together(_trash(client, owner, parent), _create_child(client, owner, project_id, parent))
 
     pages = {page["id"]: page for page in _pages(database, project_id)}
     orphans = [
@@ -115,7 +101,7 @@ def test_concurrent_creates_get_distinct_positions(
         json={"title": "Page"},
     )
 
-    responses = _run_together(*[create] * 8)
+    responses = run_together(*[create] * 8)
 
     assert [response.status_code for response in responses] == [201] * 8
     assert sorted(page["position"] for page in _pages(database, project_id)) == list(range(8))

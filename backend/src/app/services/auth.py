@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, ValidationError
+from app.core.exceptions import AuthenticationError, ConflictError, ValidationError
 from app.core.security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -26,6 +26,8 @@ class AuthService:
             raise ValidationError("Passwords do not match")
 
         user = self._users.add(login=login, password_hash=hash_password(password))
+        if user is None:
+            raise ConflictError("User with this login already exists")
         self._session.commit()
         return user
 

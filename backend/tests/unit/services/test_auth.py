@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, ValidationError
+from app.core.exceptions import AuthenticationError, ConflictError, ValidationError
 from app.core.security import decode_access_token, hash_password, verify_password
 from app.models.user import User
 from app.services.auth import AuthService
@@ -92,3 +92,12 @@ def test_login_with_unknown_login_still_verifies_a_password_hash(
         service.login(login="ghost", password=PASSWORD)
 
     assert len(verified_hashes) == 1
+
+
+def test_register_reports_taken_login_as_conflict(service: AuthService, users: MagicMock, session: MagicMock) -> None:
+    users.add.return_value = None
+
+    with pytest.raises(ConflictError, match="User with this login already exists"):
+        service.register(login="alice", password=PASSWORD, repeat_password=PASSWORD)
+
+    session.commit.assert_not_called()

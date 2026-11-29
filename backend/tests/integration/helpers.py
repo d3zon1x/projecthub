@@ -1,8 +1,11 @@
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 PASSWORD = "StrongPassword123!"
 MAX_DB_ID = 2**31 - 1
@@ -46,3 +49,15 @@ def page_ids(client: TestClient, user: RegisteredUser, project_id: int) -> list[
     response = client.get(f"/api/v1/projects/{project_id}/pages", headers=user.headers)
     assert response.status_code == 200
     return [page["id"] for page in response.json()]
+
+
+def run_together(*requests: Callable[[], Response]) -> list[Response]:
+    """Start all requests at the same moment from separate threads."""
+    barrier = threading.Barrier(len(requests))
+
+    def run(request: Callable[[], Response]) -> Response:
+        barrier.wait()
+        return request()
+
+    with ThreadPoolExecutor(len(requests)) as pool:
+        return list(pool.map(run, requests))

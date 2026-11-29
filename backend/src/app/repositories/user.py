@@ -1,8 +1,7 @@
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError
+from app.core.database import add_unless_duplicate
 from app.models.user import User
 
 
@@ -16,14 +15,10 @@ class UserRepository:
     def get_by_login(self, login: str) -> User | None:
         return self._session.scalar(select(User).where(User.login == login))
 
-    def add(self, *, login: str, password_hash: str) -> User:
-        """Insert a user; the unique constraint on ``login`` is reported as a conflict."""
+    def add(self, *, login: str, password_hash: str) -> User | None:
+        """Insert a user; returns ``None`` when the login is already taken."""
         user = User(login=login, password_hash=password_hash)
-        self._session.add(user)
-        try:
-            self._session.flush()
-        except IntegrityError as exc:
-            self._session.rollback()
-            raise ConflictError("User with this login already exists") from exc
+        if not add_unless_duplicate(self._session, user):
+            return None
         self._session.refresh(user)
         return user

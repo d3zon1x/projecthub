@@ -1,8 +1,9 @@
 import logging
 from dataclasses import dataclass
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import Settings
@@ -44,3 +45,18 @@ class DatabaseManager:
 
     def close(self) -> None:
         self.engine.dispose()
+
+
+def add_unless_duplicate(session: Session, instance: Base) -> bool:
+    """Insert ``instance`` inside a SAVEPOINT; return ``False`` if it violates a unique constraint.
+
+    Only the savepoint is rolled back, so earlier work in the caller's transaction is kept.
+    """
+    try:
+        with session.begin_nested():
+            session.add(instance)
+    except IntegrityError as error:
+        if not isinstance(error.orig, UniqueViolation):
+            raise
+        return False
+    return True

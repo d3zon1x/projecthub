@@ -57,7 +57,7 @@ class ProjectMember(Base):
         index=True,
     )
     role: Mapped[ProjectRole] = mapped_column(
-        Enum(ProjectRole, name="project_role", native_enum=False),
+        Enum(ProjectRole, name="project_role", native_enum=False, create_constraint=True),
         nullable=False,
     )
     joined_at: Mapped[datetime] = mapped_column(

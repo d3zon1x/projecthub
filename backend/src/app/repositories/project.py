@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.database import add_unless_duplicate
 from app.models.project import Project, ProjectMember, ProjectRole
 
 
@@ -45,8 +46,9 @@ class ProjectRepository:
         self._session.delete(project)
         self._session.flush()
 
-    def add_member(self, *, project_id: int, user_id: int, role: ProjectRole) -> ProjectMember:
+    def add_member(self, *, project_id: int, user_id: int, role: ProjectRole) -> ProjectMember | None:
+        """Insert a membership; returns ``None`` when the user is already a member."""
         member = ProjectMember(project_id=project_id, user_id=user_id, role=role)
-        self._session.add(member)
-        self._session.flush()
+        if not add_unless_duplicate(self._session, member):
+            return None
         return member

@@ -136,3 +136,18 @@ def test_add_member_adds_participant(
     )
     session.commit.assert_called_once_with()
     assert member is projects.add_member.return_value
+
+
+def test_add_member_losing_a_race_reports_conflict(
+    service: ProjectService,
+    users: MagicMock,
+    projects: MagicMock,
+    session: MagicMock,
+) -> None:
+    users.get_by_login.return_value = User(id=OUTSIDER_ID, login="carol", password_hash="hash")
+    projects.add_member.return_value = None
+
+    with pytest.raises(ConflictError, match="User is already a member of the project"):
+        service.add_member(project_id=PROJECT_ID, user_id=OWNER_ID, login="carol")
+
+    session.commit.assert_not_called()

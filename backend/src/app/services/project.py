@@ -59,5 +59,7 @@ class ProjectService:
             raise ConflictError("User is already a member of the project")
 
         member = self._projects.add_member(project_id=project_id, user_id=target.id, role=ProjectRole.PARTICIPANT)
+        if member is None:
+            raise ConflictError("User is already a member of the project")
         self._session.commit()
         return member
