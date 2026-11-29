@@ -1,0 +1,32 @@
+/*
+ * Design tokens. Every color in the app comes from this file.
+ * Themes are selected with the data-theme attribute on <html>; the app ships the dark theme.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ph-bg: #151514;
+  --ph-sidebar: #121211;
+  --ph-raised: #1b1b19;
+  --ph-hover: #1e1e1c;
+  --ph-active: #262623;
+
+  --ph-border: #2a2a27;
+  --ph-border-strong: #2f2f2c;
+
+  --ph-text: #e8e6e1;
+  --ph-text-strong: #f2f0eb;
+  --ph-text-muted: #a09e97;
+  --ph-text-faint: #8a8882;
+  --ph-line-number: #85837d;
+
+  --ph-accent: #e3a857;
+  --ph-on-accent: #151514;
+  --ph-success: #6fbf8a;
+  --ph-danger: #e5736a;
+
+  --ph-accent-soft: color-mix(in srgb, var(--ph-accent) 16%, transparent);
+  --ph-danger-soft: color-mix(in srgb, var(--ph-danger) 14%, transparent);
+  --ph-overlay: color-mix(in srgb, #000 55%, transparent);
+  --ph-shadow-float: 0 8px 24px color-mix(in srgb, #000 40%, transparent);
+}

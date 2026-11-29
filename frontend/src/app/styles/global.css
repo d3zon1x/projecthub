@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+@import '@fontsource/geist-sans/400.css';
+@import '@fontsource/geist-sans/500.css';
+@import '@fontsource/geist-sans/600.css';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/geist-mono/500.css';
+@import './tokens.css';
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--ph-bg);
+  --color-sidebar: var(--ph-sidebar);
+  --color-raised: var(--ph-raised);
+  --color-hover: var(--ph-hover);
+  --color-active: var(--ph-active);
+  --color-border: var(--ph-border);
+  --color-border-strong: var(--ph-border-strong);
+  --color-text: var(--ph-text);
+  --color-text-strong: var(--ph-text-strong);
+  --color-text-muted: var(--ph-text-muted);
+  --color-text-faint: var(--ph-text-faint);
+  --color-line-number: var(--ph-line-number);
+  --color-accent: var(--ph-accent);
+  --color-on-accent: var(--ph-on-accent);
+  --color-accent-soft: var(--ph-accent-soft);
+  --color-success: var(--ph-success);
+  --color-danger: var(--ph-danger);
+  --color-danger-soft: var(--ph-danger-soft);
+  --color-overlay: var(--ph-overlay);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-prose: 15px;
+  --text-prose--line-height: 1.7;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-h2: 20px;
+  --text-h2--line-height: 28px;
+  --text-h1: 34px;
+  --text-h1--line-height: 42px;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --shadow-*: initial;
+  --shadow-float: var(--ph-shadow-float);
+
+  --spacing-sidebar: 264px;
+  --spacing-sheet: 360px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  * {
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
