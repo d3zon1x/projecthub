@@ -19,6 +19,7 @@ import { pagePath, projectPath } from '@/lib/paths';
 
 import { useActivePageId } from '../hooks/useActivePageId';
 import { useExpandedPages } from '../hooks/useExpandedPages';
+import { useExportPage } from '../hooks/useMarkdownFiles';
 import { useCreatePage, useMovePage, useRenamePage, useTrashPage } from '../hooks/usePages';
 import {
   ancestorsOf,
@@ -51,6 +52,7 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
   const renamePage = useRenamePage();
   const movePage = useMovePage(projectId);
   const trashPage = useTrashPage(projectId);
+  const exportPage = useExportPage();
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [movingPage, setMovingPage] = useState<PageSummary | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -74,6 +76,7 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
   const handleAction = (page: PageSummary, action: RowAction) => {
     if (action === 'rename') setRenamingId(page.id);
     if (action === 'move') setMovingPage(page);
+    if (action === 'export') exportPage.mutate(page.id);
     if (action === 'add-child') {
       expand([page.id]);
       createPage.mutate(page.id, {

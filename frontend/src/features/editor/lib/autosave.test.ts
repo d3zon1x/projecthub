@@ -212,6 +212,34 @@ describe('AutosaveController', () => {
     expect(calls[1]?.draft).toEqual(draft('ab'));
   });
 
+  it('resolves whenSaved once pending edits reach the server', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+    const done = vi.fn();
+
+    controller.edit(draft('pending'));
+    void controller.whenSaved().then(done);
+    expect(calls).toHaveLength(1);
+    await settle();
+    expect(done).not.toHaveBeenCalled();
+
+    calls[0]?.resolve(4);
+    await settle();
+    expect(done).toHaveBeenCalled();
+    await expect(controller.whenSaved()).resolves.toBeUndefined();
+  });
+
+  it('rejects whenSaved when saving fails', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('pending'));
+    const saved = controller.whenSaved();
+    calls[0]?.reject(new ApiError(500, 'Internal Server Error'));
+
+    await expect(saved).rejects.toMatchObject({ status: 500 });
+  });
+
   it('notifies subscribers about state changes', () => {
     const { save } = manualSave();
     const controller = create(save);

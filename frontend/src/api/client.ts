@@ -1,3 +1,5 @@
+import { filenameFromContentDisposition } from '@/lib/contentDisposition';
+
 import { ApiError, detailText } from './ApiError';
 import { authStorage } from './authStorage';
 import { waitForSignIn } from './session';
@@ -161,6 +163,16 @@ export const http = {
   async blob(path: string, options: RequestOptions = {}): Promise<Blob> {
     const response = await send(path, options);
     return response.blob();
+  },
+
+  /** Download a file together with the name the server gives it. */
+  async file(
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    const response = await send(path, options);
+    const filename = filenameFromContentDisposition(response.headers.get('Content-Disposition'));
+    return { blob: await response.blob(), filename };
   },
 
   /** Send a request whose response has no body (`204 No Content`). */

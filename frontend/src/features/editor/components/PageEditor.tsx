@@ -1,6 +1,6 @@
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Columns2, Eye, FileCode, History, Paperclip } from 'lucide-react';
+import { Columns2, Eye, FileCode, FileDown, History, Paperclip } from 'lucide-react';
 import {
   useDeferredValue,
   useEffect,
@@ -21,6 +21,7 @@ import { attachmentUrl } from '@/features/attachments/lib/attachmentUrl';
 import { attachmentMarkdown } from '@/features/attachments/lib/files';
 import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
+import { useExportPage } from '@/features/pages/hooks/useMarkdownFiles';
 import { pageQuery } from '@/features/pages/hooks/usePages';
 import { isModKey, isShortcutBlocked } from '@/lib/dom';
 
@@ -61,6 +62,7 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
   const [reloading, setReloading] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
   const uploads = useFileUploads(page.id);
+  const exportPage = useExportPage();
   const previewContent = useDeferredValue(content);
 
   const showServerVersion = (latest: Page) => {
@@ -208,6 +210,16 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
     editorRef.current?.insertText(markdown);
   };
 
+  /** The export comes from the server, so local edits are saved first. */
+  const exportMarkdown = async () => {
+    try {
+      await controller.whenSaved();
+      exportPage.mutate(page.id);
+    } catch {
+      toast.error('Save your changes before exporting.');
+    }
+  };
+
   const titleInput = (
     <TitleInput
       value={title}
@@ -235,6 +247,12 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
           onChange={changeMode}
         />
         <div className="flex">
+          <IconButton
+            icon={FileDown}
+            label="Export .md"
+            disabled={exportPage.isPending}
+            onClick={() => void exportMarkdown()}
+          />
           <IconButton
             icon={Paperclip}
             label="Attachments"

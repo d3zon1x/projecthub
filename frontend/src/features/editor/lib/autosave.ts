@@ -118,6 +118,28 @@ export class AutosaveController {
     this.update({ status: 'saved', revision, savedAt, conflictRevision: null, error: null });
   }
 
+  /**
+   * Save now and resolve once the server has everything; rejects if saving fails or conflicts.
+   * Used before actions that read the page from the server, such as exporting it.
+   */
+  whenSaved(): Promise<void> {
+    this.flush();
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        const { status } = this.state;
+        if (status === 'saved' && !this.inFlight) {
+          unsubscribe();
+          resolve();
+        } else if (status === 'conflict' || status === 'error') {
+          unsubscribe();
+          reject(this.state.error ?? new ApiError(409, 'Resolve the conflict first.'));
+        }
+      };
+      const unsubscribe = this.subscribe(check);
+      check();
+    });
+  }
+
   /** Whether the controller can accept a newer server version without losing anything. */
   isIdle(): boolean {
     return this.state.status === 'saved' && !this.inFlight;

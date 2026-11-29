@@ -3,6 +3,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { clsx } from 'clsx';
 import {
   ChevronRight,
+  FileDown,
   FileText,
   FolderInput,
   MoreHorizontal,
@@ -25,7 +26,7 @@ export const TREE_INDENT = 16;
 /** Same as the drag sensor's activation distance. */
 const DRAG_DISTANCE = 6;
 
-export type RowAction = 'add-child' | 'rename' | 'move' | 'trash';
+export type RowAction = 'add-child' | 'rename' | 'move' | 'export' | 'trash';
 
 interface PageTreeRowProps {
   row: TreeRow<PageSummary>;
@@ -161,6 +162,14 @@ export function PageTreeRow({
                   }}
                 >
                   Move to…
+                </MenuItem>
+                <MenuItem
+                  icon={FileDown}
+                  onSelect={() => {
+                    onAction('export');
+                  }}
+                >
+                  Export .md
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
