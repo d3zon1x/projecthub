@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response, status
 from app.api.pages import PageHistoryDep, PageServiceDep
 from app.core.dependencies import CurrentUser, SessionDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
-from app.core.types import IdPath
+from app.core.types import IdPath, LimitQuery, OffsetQuery
 from app.repositories.page_version import PageVersionRepository
 from app.schemas.page import PageResponse
 from app.schemas.page_version import BaseRevisionRequest, PageVersionResponse, PageVersionSummaryResponse
@@ -61,9 +61,11 @@ def list_versions(
     page_id: IdPath,
     current_user: CurrentUser,
     service: PageVersionServiceDep,
+    limit: LimitQuery = 50,
+    offset: OffsetQuery = 0,
 ) -> list[PageVersionSummaryResponse]:
     """Versions of the page without content, newest first."""
-    versions = service.list_for_page(page_id=page_id, user_id=current_user.id)
+    versions = service.list_for_page(page_id=page_id, user_id=current_user.id, limit=limit, offset=offset)
     return [PageVersionSummaryResponse.from_version(version) for version in versions]
 
 

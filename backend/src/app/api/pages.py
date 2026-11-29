@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.dependencies import CurrentUser, SessionDep, SettingsDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
-from app.core.types import DbText, IdPath
+from app.core.types import DbText, IdPath, LimitQuery
 from app.repositories.page import PageRepository
 from app.repositories.page_version import PageVersionRepository
 from app.repositories.project import ProjectRepository
@@ -97,13 +97,14 @@ def list_pages(
     current_user: CurrentUser,
     service: PageServiceDep,
     q: SearchQuery = None,
+    limit: LimitQuery = 20,
 ) -> list[PageSearchResultResponse] | list[PageSummaryResponse]:
-    """Without ``q``: every page as a flat tree. With ``q``: matching pages with snippets."""
+    """Without ``q``: every page as a flat tree. With ``q``: the best ``limit`` matches with snippets."""
     if q is None:
         pages = service.list_for_project(project_id=project_id, user_id=current_user.id)
         return [PageSummaryResponse.model_validate(page) for page in pages]
 
-    results = service.search(project_id=project_id, user_id=current_user.id, query=q)
+    results = service.search(project_id=project_id, user_id=current_user.id, query=q, limit=limit)
     return [PageSearchResultResponse.from_page(result.page, snippet=result.snippet) for result in results]
 
 

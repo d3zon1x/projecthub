@@ -57,9 +57,9 @@ class PageService:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
         return self._pages.list_active(project_id)
 
-    def search(self, *, project_id: int, user_id: int, query: str) -> list[PageSearchResult]:
+    def search(self, *, project_id: int, user_id: int, query: str, limit: int) -> list[PageSearchResult]:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
-        matches = self._pages.search(project_id=project_id, query=query)
+        matches = self._pages.search(project_id=project_id, query=query, limit=limit)
         return [PageSearchResult(page=page, snippet=snippet) for page, snippet in matches]
 
     def get(self, *, page_id: int, user_id: int) -> Page:

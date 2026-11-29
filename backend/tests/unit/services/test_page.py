@@ -313,9 +313,9 @@ def test_delete_permanently_removes_trashed_page(
 def test_search_wraps_matches_with_snippets(service: PageService, pages: MagicMock, page: Page) -> None:
     pages.search.return_value = [(page, "**match**")]
 
-    [result] = service.search(project_id=PROJECT_ID, user_id=PARTICIPANT_ID, query="match")
+    [result] = service.search(project_id=PROJECT_ID, user_id=PARTICIPANT_ID, query="match", limit=5)
 
-    pages.search.assert_called_once_with(project_id=PROJECT_ID, query="match")
+    pages.search.assert_called_once_with(project_id=PROJECT_ID, query="match", limit=5)
     assert result.page is page
     assert result.snippet == "**match**"
 

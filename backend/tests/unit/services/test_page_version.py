@@ -83,7 +83,7 @@ def test_list_checks_page_access_first(service: PageVersionService, pages: Magic
     pages.get.side_effect = NotFoundError("Page not found")
 
     with pytest.raises(NotFoundError):
-        service.list_for_page(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
+        service.list_for_page(page_id=PAGE_ID, user_id=PARTICIPANT_ID, limit=10, offset=0)
 
     versions.list_for_page.assert_not_called()
 

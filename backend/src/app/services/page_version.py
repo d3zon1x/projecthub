@@ -33,9 +33,9 @@ class PageVersionService:
         self._session.commit()
         return version, created
 
-    def list_for_page(self, *, page_id: int, user_id: int) -> list[PageVersion]:
+    def list_for_page(self, *, page_id: int, user_id: int, limit: int, offset: int) -> list[PageVersion]:
         self._pages.get(page_id=page_id, user_id=user_id)
-        return self._versions.list_for_page(page_id)
+        return self._versions.list_for_page(page_id=page_id, limit=limit, offset=offset)
 
     def get(self, *, page_id: int, version_id: int, user_id: int) -> PageVersion:
         self._pages.get(page_id=page_id, user_id=user_id)

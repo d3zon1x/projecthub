@@ -160,19 +160,30 @@ class PageRepository:
         self._session.delete(page)
         self._session.flush()
 
-    def search(self, *, project_id: int, query: str) -> list[tuple[Page, str]]:
-        """Active pages matching ``query`` with a highlighted content snippet, best match first."""
+    def search(self, *, project_id: int, query: str, limit: int) -> list[tuple[Page, str]]:
+        """The ``limit`` best-matching active pages with a highlighted content snippet, best match first.
+
+        Ranking runs over all matches, but ``ts_headline`` (the expensive part) only over the returned rows.
+        """
         ts_query = func.websearch_to_tsquery(SEARCH_CONFIG, query)
-        snippet = func.ts_headline(SEARCH_CONFIG, Page.content_md, ts_query, SNIPPET_OPTIONS)
-        stmt = (
-            select(Page, snippet)
-            .options(defer(Page.content_md))
+        rank = func.ts_rank(search_document, ts_query).label("rank")
+        best = (
+            select(Page.id, rank)
             .where(
                 Page.project_id == project_id,
                 Page.deleted_at.is_(None),
                 search_document.bool_op("@@")(ts_query),
             )
-            .order_by(func.ts_rank(search_document, ts_query).desc(), Page.id)
+            .order_by(rank.desc(), Page.id)
+            .limit(limit)
+            .subquery()
+        )
+        snippet = func.ts_headline(SEARCH_CONFIG, Page.content_md, ts_query, SNIPPET_OPTIONS)
+        stmt = (
+            select(Page, snippet)
+            .options(defer(Page.content_md))
+            .join(best, best.c.id == Page.id)
+            .order_by(best.c.rank.desc(), Page.id)
         )
         return [(page, page_snippet) for page, page_snippet in self._session.execute(stmt)]
 

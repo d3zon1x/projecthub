@@ -15,8 +15,18 @@ def _write(client: TestClient, user: RegisteredUser, page_id: int, content_md: s
     assert response.status_code == 200
 
 
-def _search(client: TestClient, user: RegisteredUser, project_id: int, query: str) -> list[dict[str, object]]:
-    response = client.get(f"/api/v1/projects/{project_id}/pages", headers=user.headers, params={"q": query})
+def _search(
+    client: TestClient,
+    user: RegisteredUser,
+    project_id: int,
+    query: str,
+    limit: int = 20,
+) -> list[dict[str, object]]:
+    response = client.get(
+        f"/api/v1/projects/{project_id}/pages",
+        headers=user.headers,
+        params={"q": query, "limit": limit},
+    )
     assert response.status_code == 200
     results: list[dict[str, object]] = response.json()
     return results
@@ -72,3 +82,20 @@ def test_search_requires_membership(
     response = client.get(f"/api/v1/projects/{project_id}/pages", headers=outsider.headers, params={"q": "home"})
 
     assert response.status_code == 403
+
+
+def test_search_returns_at_most_limit_results(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
+    for title in ("Budget 1", "Budget 2", "Budget 3"):
+        create_page(client, owner, project_id, title)
+
+    assert len(_search(client, owner, project_id, "budget", limit=2)) == 2
+
+
+def test_search_limit_is_bounded(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
+    response = client.get(
+        f"/api/v1/projects/{project_id}/pages",
+        headers=owner.headers,
+        params={"q": "budget", "limit": 101},
+    )
+
+    assert response.status_code == 422

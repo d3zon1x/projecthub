@@ -160,3 +160,18 @@ def test_outsider_cannot_read_or_change_history(
     assert client.get(version_url, headers=outsider.headers).status_code == 403
     assert client.post(versions_url, headers=outsider.headers, json=body).status_code == 403
     assert client.post(f"{version_url}/restore", headers=outsider.headers, json=body).status_code == 403
+
+
+def test_version_list_supports_limit_and_offset(client: TestClient, owner: RegisteredUser, page_id: int) -> None:
+    for revision in (1, 2, 3):
+        _edit(client, owner, page_id, base_revision=revision, content_md=f"Text {revision}")
+        client.post(f"/api/v1/pages/{page_id}/versions", headers=owner.headers, json={"base_revision": revision + 1})
+    url = f"/api/v1/pages/{page_id}/versions"
+
+    first_page = client.get(url, headers=owner.headers, params={"limit": 2})
+    second_page = client.get(url, headers=owner.headers, params={"limit": 2, "offset": 2})
+    too_large = client.get(url, headers=owner.headers, params={"limit": 101})
+
+    assert [version["revision"] for version in first_page.json()] == [4, 3]
+    assert [version["revision"] for version in second_page.json()] == [2, 1]
+    assert too_large.status_code == 422

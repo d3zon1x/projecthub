@@ -20,13 +20,15 @@ class PageVersionRepository:
         )
         return self._session.scalar(stmt)
 
-    def list_for_page(self, page_id: int) -> list[PageVersion]:
+    def list_for_page(self, *, page_id: int, limit: int, offset: int) -> list[PageVersion]:
         """Versions without content, newest first, with their author loaded."""
         stmt = (
             select(PageVersion)
             .options(defer(PageVersion.content_md), joinedload(PageVersion.author))
             .where(PageVersion.page_id == page_id)
             .order_by(PageVersion.revision.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return list(self._session.scalars(stmt))
 

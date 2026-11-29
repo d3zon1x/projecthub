@@ -163,7 +163,7 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `POST` | `/api/v1/projects/{project_id}/members` | Add a member by login | owner |
 | `POST` | `/api/v1/projects/{project_id}/pages` | Create a page (`title`, optional `parent_id`) | member |
 | `GET` | `/api/v1/projects/{project_id}/pages` | Flat list of pages without content, ordered by parent and position | member |
-| `GET` | `/api/v1/projects/{project_id}/pages?q=...` | Full-text search, best match first, with `snippet` | member |
+| `GET` | `/api/v1/projects/{project_id}/pages?q=...&limit=20` | Full-text search, best match first, with `snippet` (`limit` ≤ 100) | member |
 | `GET` | `/api/v1/projects/{project_id}/trash` | Trashed pages whose parent is not trashed | member |
 | `GET` | `/api/v1/pages/{page_id}` | Page with `content_md` and `revision` | member |
 | `PATCH` | `/api/v1/pages/{page_id}` | Edit `title` / `content_md` with `base_revision`; `409` on a stale revision | member |
@@ -172,9 +172,12 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `POST` | `/api/v1/pages/{page_id}/restore` | Restore from the trash (to the root if the parent is still trashed) | member |
 | `DELETE` | `/api/v1/pages/{page_id}/permanent` | Delete a trashed page and its subpages for good | member |
 | `POST` | `/api/v1/pages/{page_id}/versions` | Save the current state as a version (`base_revision`) | member |
-| `GET` | `/api/v1/pages/{page_id}/versions` | Versions without content, newest first, with author login | member |
+| `GET` | `/api/v1/pages/{page_id}/versions?limit=50&offset=0` | Versions without content, newest first, with author login | member |
 | `GET` | `/api/v1/pages/{page_id}/versions/{version_id}` | Version with title and content | member |
 | `POST` | `/api/v1/pages/{page_id}/versions/{version_id}/restore` | Apply a version as a new revision (`base_revision`) | member |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.
+
+Search snippets are fragments of user-written Markdown with matches wrapped in `**`. They are not escaped,
+so a client must sanitize them (for example with DOMPurify) before rendering them as HTML.
