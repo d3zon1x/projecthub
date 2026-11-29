@@ -8,7 +8,7 @@ help:
 	@echo "Targets (uv-based):"
 	@echo "  make install / sync   Create .venv and install deps + project (incl. dev group)"
 	@echo "  make lock             Refresh uv.lock from pyproject.toml"
-	@echo "  make up               Build and start db + localstack + api (Docker Compose)"
+	@echo "  make up               Build and start db + localstack + api + frontend (Docker Compose)"
 	@echo "  make down             Stop Docker Compose stack"
 	@echo "  make dev / local      DB + LocalStack in Docker; run the API on the host"
 	@echo "  make migrate          Apply Alembic migrations (alembic upgrade head)"

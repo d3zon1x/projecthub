@@ -2,11 +2,12 @@
 
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
-> **Status:** early development. Auth, projects and Markdown pages with a page tree, trash, search, version history, file attachments and Markdown import/export are in place; the React frontend is next.
+> **Status:** in development. The API and the React web app cover auth, projects and members, nested Markdown
+> pages with autosave, trash, search, version history, file attachments and Markdown import/export.
 
 ## Features
 
-**Available**
+**API**
 - Registration and login with JWT access tokens (1 hour)
 - Projects: create, list, view, update, delete
 - Project members: any member sees the member list; the owner adds registered users by login and removes participants; a participant can leave
@@ -24,8 +25,19 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   version is older than `VERSION_SNAPSHOT_INTERVAL_SECONDS` (default 10 minutes); versions can also be saved
   explicitly and restored as a new revision
 
-**Planned**
-- React + TypeScript + Tailwind frontend
+**Web app**
+- Sign-in and registration with the same validation as the API; when the token expires, a dialog asks for
+  the password again over the current screen and the failed requests are retried, so no typing is lost
+- Project list with roles, project settings and a members dialog (add by login, remove, leave)
+- Sidebar page tree built from the flat page list: create, rename inline (F2), drag and drop or a keyboard
+  "Move to…" dialog, delete to the trash; expanded pages are remembered
+- Markdown editor (CodeMirror 6) with `Source | Split | Preview` modes, synced scrolling, `Ctrl+B`, `Ctrl+I`,
+  `Ctrl+Shift+K` (link) and `Ctrl+S`; autosave 1.5 s after the last change, with a conflict dialog on `409`
+- Sanitised preview (GitHub-flavoured Markdown, highlighted code, no raw HTML); attached images are loaded
+  with the access token
+- Version history drawer, `Ctrl+K` search palette, trash, attachments (paste or drop into the editor, with
+  upload progress) and `.md` import (file picker or drop on the sidebar) and export
+- Dark, keyboard-friendly interface that works down to tablet width
 
 ## Tech stack
 
@@ -37,7 +49,8 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 | Files | S3 (LocalStack in development), boto3 |
 | Tooling | uv, ruff, mypy (strict), pytest |
 | Infra | Docker, Docker Compose, GitHub Actions |
-| Frontend (planned) | React, TypeScript, Tailwind CSS, Vite |
+| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS, React Router, TanStack Query, Radix UI, CodeMirror 6, react-markdown, dnd-kit |
+| Frontend tooling | npm, ESLint, Prettier, Vitest, Testing Library, openapi-typescript |
 
 ## Architecture
 
@@ -97,11 +110,44 @@ backend/
   tests/
     unit/               # Services, permissions, storage, error mapping (no database)
     integration/        # API tests against PostgreSQL
-frontend/               # (planned)
+frontend/               # React web app, see below
 ```
 
 A new feature (for example pages) adds one file to each layer, registers its router in `main.py`
 and its model in `models/__init__.py`.
+
+### Frontend
+
+The web app is organised by feature. Server data is only read and changed through TanStack Query hooks;
+components never call `fetch` themselves.
+
+```text
+frontend/
+  openapi.json          # exported from the backend (make openapi)
+  src/
+    api/                # schema.ts (generated types), client.ts (the only HTTP client), ApiError,
+                        # authStorage, session.ts (session-expiry handling), queryKeys
+    app/                # providers, routes, layouts (workspace, sidebar), styles and design tokens
+    components/         # design-system primitives: Button, Modal, Menu, Toast, SegmentedControl, ...
+    features/
+      auth/ projects/ members/ pages/ editor/ history/ search/ trash/ attachments/
+                        # each: components/, hooks/ (queries and mutations), lib/ (pure logic), tests
+    lib/                # small utilities (time, ids, paths, downloads)
+```
+
+- **One HTTP client.** `api/client.ts` adds the bearer token and turns `{"detail": ...}` errors into
+  `ApiError` (with status and extra fields such as `current_revision`). The first `401` opens a single
+  "Session expired" dialog; every request that fails meanwhile waits and is sent again after signing in.
+- **Types come from the API.** `npm run gen:api` turns `openapi.json` into `src/api/schema.ts`; CI fails
+  if the committed types do not match the schema.
+- **Pure logic is unit tested.** Tree building, move validation and drop projection (`pages/lib/tree.ts`),
+  the autosave state machine (`editor/lib/autosave.ts`), search snippet parsing and Markdown formatting
+  commands have no React in them.
+- **Autosave with optimistic locking.** Edits are sent 1.5 s after the last change with `base_revision`.
+  Only one request is in flight; newer edits go right after it. A `409` stops autosaving and offers
+  "Reload latest", "Overwrite with mine" or copying the text first.
+- **Design tokens.** All colors live in `app/styles/tokens.css` and are mapped into the Tailwind theme;
+  Tailwind's default palette is switched off, so no other colors can be used.
 
 ## Getting started
 
@@ -132,14 +178,25 @@ make seed        # optional: demo users "demo" and "alex" (password "demo-passwo
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
+### 3. Run the web app
+
+Requirements: Node.js 22.
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173, /api is proxied to http://localhost:8000
+```
+
 ### Or run the whole stack in Docker
 
 ```bash
-make up          # db, localstack and api; migrations run on api start
+make up          # db, localstack, api and frontend; migrations run on api start
 make down        # stop the stack
 ```
 
-The API is served at `http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.
+The web app is served at `http://localhost:8080` (nginx serves the build and proxies `/api`), the API at
+`http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.
 
 ## Development
 
@@ -149,6 +206,20 @@ make format    # auto-fix and format
 make test      # pytest (integration tests need PostgreSQL running)
 make openapi   # export the OpenAPI schema to frontend/openapi.json
 ```
+
+In `frontend/`:
+
+```bash
+npm run dev        # development server with hot reload
+npm run lint       # ESLint + Prettier check
+npm run format     # format with Prettier
+npm run typecheck  # tsc (strict)
+npm test           # Vitest + Testing Library
+npm run build      # production build into dist/
+npm run gen:api    # regenerate src/api/schema.ts from openapi.json
+```
+
+After changing the API, run `make openapi` in `backend/` and `npm run gen:api` in `frontend/`.
 
 ## API
 
@@ -193,4 +264,5 @@ Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict
 `current_revision`, so the client can reload the page and retry.
 
 Search snippets are fragments of user-written Markdown with matches wrapped in `**`. They are not escaped,
-so a client must sanitize them (for example with DOMPurify) before rendering them as HTML.
+so a client must never render them as HTML; the web app splits the markers into plain text and `<mark>`
+elements.
