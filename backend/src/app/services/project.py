@@ -1,0 +1,63 @@
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import ConflictError, NotFoundError
+from app.models.project import ProjectMember, ProjectRole
+from app.repositories.project import ProjectRepository
+from app.repositories.user import UserRepository
+from app.services.permissions import ProjectAccess, ProjectPermissions
+
+
+class ProjectService:
+    def __init__(
+        self,
+        *,
+        session: Session,
+        projects: ProjectRepository,
+        users: UserRepository,
+        permissions: ProjectPermissions,
+    ) -> None:
+        self._session = session
+        self._projects = projects
+        self._users = users
+        self._permissions = permissions
+
+    def create(self, *, user_id: int, name: str, description: str) -> ProjectAccess:
+        project = self._projects.create(name=name, description=description, owner_id=user_id)
+        self._projects.add_member(project_id=project.id, user_id=user_id, role=ProjectRole.OWNER)
+        self._session.commit()
+        return ProjectAccess(project=project, role=ProjectRole.OWNER)
+
+    def list_for_user(self, user_id: int) -> list[ProjectAccess]:
+        return [ProjectAccess(project=project, role=role) for project, role in self._projects.list_for_user(user_id)]
+
+    def get(self, *, project_id: int, user_id: int) -> ProjectAccess:
+        return self._permissions.require_member(project_id=project_id, user_id=user_id)
+
+    def update(self, *, project_id: int, user_id: int, name: str, description: str) -> ProjectAccess:
+        access = self._permissions.require_member(project_id=project_id, user_id=user_id)
+        project = self._projects.update(access.project, name=name, description=description)
+        self._session.commit()
+        return ProjectAccess(project=project, role=access.role)
+
+    def delete(self, *, project_id: int, user_id: int) -> None:
+        access = self._permissions.require_owner(
+            project_id=project_id,
+            user_id=user_id,
+            action="delete the project",
+        )
+        self._projects.delete(access.project)
+        self._session.commit()
+
+    def add_member(self, *, project_id: int, user_id: int, login: str) -> ProjectMember:
+        self._permissions.require_owner(project_id=project_id, user_id=user_id, action="add members")
+
+        target = self._users.get_by_login(login)
+        if target is None:
+            raise NotFoundError("Target user not found")
+
+        if self._projects.get_member_role(project_id=project_id, user_id=target.id) is not None:
+            raise ConflictError("User is already a member of the project")
+
+        member = self._projects.add_member(project_id=project_id, user_id=target.id, role=ProjectRole.PARTICIPANT)
+        self._session.commit()
+        return member

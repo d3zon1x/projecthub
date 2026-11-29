@@ -1,0 +1,73 @@
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.core.config import Settings
+from app.core.exceptions import AuthenticationError, ValidationError
+from app.core.security import decode_access_token, hash_password, verify_password
+from app.models.user import User
+from app.services.auth import AuthService
+
+PASSWORD = "StrongPassword123!"
+
+
+@pytest.fixture
+def service(session: MagicMock, users: MagicMock, settings: Settings) -> AuthService:
+    return AuthService(session=session, users=users, settings=settings)
+
+
+def test_register_rejects_mismatched_passwords(service: AuthService, users: MagicMock, session: MagicMock) -> None:
+    with pytest.raises(ValidationError, match="Passwords do not match"):
+        service.register(login="alice", password=PASSWORD, repeat_password="OtherPassword123!")
+
+    users.add.assert_not_called()
+    session.commit.assert_not_called()
+
+
+def test_register_stores_password_hash_and_commits(
+    service: AuthService,
+    users: MagicMock,
+    session: MagicMock,
+) -> None:
+    users.add.return_value = User(id=1, login="alice", password_hash="stored")
+
+    user = service.register(login="alice", password=PASSWORD, repeat_password=PASSWORD)
+
+    assert user is users.add.return_value
+    stored_hash = users.add.call_args.kwargs["password_hash"]
+    assert stored_hash != PASSWORD
+    assert verify_password(PASSWORD, stored_hash)
+    session.commit.assert_called_once_with()
+
+
+def test_login_returns_token_for_valid_credentials(
+    service: AuthService,
+    users: MagicMock,
+    settings: Settings,
+) -> None:
+    users.get_by_login.return_value = User(id=7, login="alice", password_hash=hash_password(PASSWORD))
+
+    token = service.login(login="alice", password=PASSWORD)
+
+    assert decode_access_token(token.value, settings) == 7
+    assert token.expires_in == settings.jwt_expiry_seconds
+
+
+@pytest.mark.parametrize(
+    ("stored_user", "password"),
+    [
+        (None, PASSWORD),
+        (User(id=7, login="alice", password_hash=hash_password(PASSWORD)), "WrongPassword123!"),
+    ],
+    ids=["unknown-login", "wrong-password"],
+)
+def test_login_rejects_invalid_credentials(
+    service: AuthService,
+    users: MagicMock,
+    stored_user: User | None,
+    password: str,
+) -> None:
+    users.get_by_login.return_value = stored_user
+
+    with pytest.raises(AuthenticationError, match="Invalid login or password"):
+        service.login(login="alice", password=password)

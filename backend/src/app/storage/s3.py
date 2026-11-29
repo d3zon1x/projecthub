@@ -3,11 +3,13 @@ from typing import Any
 import boto3
 from botocore.exceptions import ClientError
 
-from app.config import Settings
-from app.errors import StorageObjectNotFoundError
+from app.core.config import Settings
+from app.storage.base import StorageObjectNotFoundError
 
 
 class S3Storage:
+    """S3-backed storage. In development it talks to LocalStack and creates the bucket on first use."""
+
     def __init__(self, settings: Settings) -> None:
         self._bucket = settings.s3_bucket
         self._region = settings.s3_region
@@ -66,21 +68,10 @@ class S3Storage:
         self._ensure_bucket()
         self._client.delete_object(Bucket=self._bucket, Key=key)
 
-
-class InMemoryStorage:
-    def __init__(self) -> None:
-        self._objects: dict[str, bytes] = {}
-
-    def upload(self, *, key: str, data: bytes, content_type: str) -> None:
-        self._objects[key] = data
-
-    def download(self, *, key: str) -> bytes:
-        if key not in self._objects:
-            raise StorageObjectNotFoundError("Object not found in storage")
-        return self._objects[key]
-
-    def delete(self, *, key: str) -> None:
-        self._objects.pop(key, None)
-
-
-StorageBackend = S3Storage | InMemoryStorage
+    def presigned_url(self, *, key: str, expires_in: int) -> str:
+        self._ensure_bucket()
+        return self._client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self._bucket, "Key": key},
+            ExpiresIn=expires_in,
+        )

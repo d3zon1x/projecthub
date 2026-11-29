@@ -4,12 +4,12 @@ from typing import Any
 import jwt
 from jwt import PyJWTError
 from pwdlib import PasswordHash
-from pwdlib.hashers.bcrypt import BcryptHasher
+from pwdlib.hashers.argon2 import Argon2Hasher
 
-from app.config import Settings
-from app.errors import InvalidTokenError
+from app.core.config import Settings
+from app.core.exceptions import AuthenticationError
 
-_password_hasher = PasswordHash((BcryptHasher(),))
+_password_hasher = PasswordHash((Argon2Hasher(),))
 
 
 def hash_password(plain_password: str) -> str:
@@ -40,4 +40,4 @@ def decode_access_token(token: str, settings: Settings) -> int:
         )
         return int(payload["sub"])
     except (PyJWTError, ValueError, KeyError) as exc:
-        raise InvalidTokenError("Invalid or expired access token") from exc
+        raise AuthenticationError("Invalid or expired access token") from exc

@@ -1,14 +1,63 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.projects import router as projects_router
-from app.config import Settings, get_settings
-from app.database import DatabaseManager
-from app.repositories.storage import InMemoryStorage, S3Storage
+from app.core.config import Settings, get_settings
+from app.core.database import DatabaseManager
+from app.core.exceptions import (
+    AuthenticationError,
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
+from app.storage.base import StorageBackend
+from app.storage.memory import InMemoryStorage
+from app.storage.s3 import S3Storage
+
+API_V1_PREFIX = "/api/v1"
+
+ERROR_STATUS_CODES: dict[type[DomainError], int] = {
+    ValidationError: status.HTTP_400_BAD_REQUEST,
+    AuthenticationError: status.HTTP_401_UNAUTHORIZED,
+    PermissionDeniedError: status.HTTP_403_FORBIDDEN,
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    ConflictError: status.HTTP_409_CONFLICT,
+}
+
+ExceptionHandler = Callable[[Request, Exception], Awaitable[JSONResponse]]
+
+
+def create_storage(settings: Settings) -> StorageBackend:
+    if settings.storage_backend == "memory":
+        return InMemoryStorage()
+    return S3Storage(settings)
+
+
+def _domain_error_handler(status_code: int) -> ExceptionHandler:
+    async def handle(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+
+    return handle
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    """Translate domain errors to HTTP responses; subclasses are matched through their base class."""
+    for error_type, status_code in ERROR_STATUS_CODES.items():
+        app.add_exception_handler(error_type, _domain_error_handler(status_code))
+
+
+def _build_api_router() -> APIRouter:
+    api_router = APIRouter(prefix=API_V1_PREFIX)
+    api_router.include_router(auth_router)
+    api_router.include_router(projects_router)
+    return api_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,25 +66,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_manager = DatabaseManager.from_settings(resolved_settings)
-        storage = InMemoryStorage() if resolved_settings.storage_backend == "memory" else S3Storage(resolved_settings)
-        app.state.settings = resolved_settings
         app.state.db_manager = db_manager
-        app.state.db_checker = db_manager.check_connection
-        app.state.storage = storage
+        app.state.storage = create_storage(resolved_settings)
         try:
             yield
         finally:
             db_manager.close()
 
-    app = FastAPI(
-        title=resolved_settings.app_name,
-        version="0.1.0",
-        lifespan=lifespan,
-    )
-    api_v1 = APIRouter(prefix="/api/v1")
-    api_v1.include_router(auth_router)
-    api_v1.include_router(projects_router)
-
+    app = FastAPI(title=resolved_settings.app_name, version="0.1.0", lifespan=lifespan)
+    app.state.settings = resolved_settings
+    _register_exception_handlers(app)
     app.include_router(health_router)
-    app.include_router(api_v1)
+    app.include_router(_build_api_router())
     return app

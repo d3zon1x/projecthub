@@ -2,14 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import Settings
-from app.errors import (
-    InvalidCredentialsError,
-    PasswordsDoNotMatchError,
-    UserAlreadyExistsError,
-)
-from app.models import User
-from app.security import create_access_token, hash_password, verify_password
+from app.core.exceptions import ConflictError
+from app.models.user import User
 
 
 class UserRepository:
@@ -20,31 +14,16 @@ class UserRepository:
         return self._session.get(User, user_id)
 
     def get_by_login(self, login: str) -> User | None:
-        stmt = select(User).where(User.login == login)
-        return self._session.scalar(stmt)
+        return self._session.scalar(select(User).where(User.login == login))
 
-    def register(self, *, login: str, password: str, repeat_password: str) -> User:
-        if password != repeat_password:
-            raise PasswordsDoNotMatchError("Passwords do not match")
-
-        if self.get_by_login(login) is not None:
-            raise UserAlreadyExistsError("User with this login already exists")
-
-        user = User(login=login, password_hash=hash_password(password))
+    def add(self, *, login: str, password_hash: str) -> User:
+        """Insert a user; the unique constraint on ``login`` is reported as a conflict."""
+        user = User(login=login, password_hash=password_hash)
         self._session.add(user)
         try:
-            self._session.commit()
+            self._session.flush()
         except IntegrityError as exc:
             self._session.rollback()
-            raise UserAlreadyExistsError("User with this login already exists") from exc
-
+            raise ConflictError("User with this login already exists") from exc
         self._session.refresh(user)
         return user
-
-    def authenticate(self, *, login: str, password: str, settings: Settings) -> tuple[str, int]:
-        user = self.get_by_login(login)
-        if user is None or not verify_password(password, user.password_hash):
-            raise InvalidCredentialsError("Invalid login or password")
-
-        token = create_access_token(user.id, settings)
-        return token, settings.jwt_expiry_seconds

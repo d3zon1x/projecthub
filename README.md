@@ -28,29 +28,74 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 | --- | --- |
 | Backend | Python 3.12, FastAPI, Pydantic v2, Uvicorn |
 | Database | PostgreSQL 16, SQLAlchemy 2.x, Alembic |
-| Auth | JWT, bcrypt |
+| Auth | JWT, Argon2 (pwdlib) |
 | Files | S3 (LocalStack in development), boto3 |
 | Tooling | uv, ruff, mypy (strict), pytest |
 | Infra | Docker, Docker Compose, GitHub Actions |
 | Frontend (planned) | React, TypeScript, Tailwind CSS, Vite |
 
-## Repository layout
+## Architecture
+
+The backend is organised by layer. A request always flows in one direction:
+
+```text
+          HTTP request
+               |
+     +---------v----------+
+     |  api/              |  thin routers: parse input, call a service, return a schema
+     +---------+----------+
+               |
+     +---------v----------+
+     |  services/         |  business rules, permission checks, transaction commit
+     +----+----------+----+
+          |          |
++---------v-----+  +-v-----------------+
+| repositories/ |  | storage/          |  StorageBackend Protocol:
+| SQLAlchemy    |  | S3 / in-memory    |  S3Storage, InMemoryStorage
++-------+-------+  +-------------------+
+        |
++-------v-------+
+| models/       |  SQLAlchemy tables
++---------------+
+```
+
+- **Routers are thin.** They never catch errors. Services raise domain errors from
+  `core/exceptions.py` (`ValidationError`, `AuthenticationError`, `PermissionDeniedError`,
+  `NotFoundError`, `ConflictError`), and exception handlers in `main.py` map each one to an
+  HTTP status with a `{"detail": "..."}` body.
+- **Services own the transaction.** Repositories only read and `flush`; the service calls `commit()`
+  once the whole use case has succeeded.
+- **Permissions are inherited from project membership.** `services/permissions.py`
+  (`require_member`, `require_owner`) is the single place where roles are checked.
+- **Storage is injected through a `Protocol`.** Services depend on `StorageBackend`, not on boto3;
+  tests and CI use `InMemoryStorage` (`STORAGE_BACKEND=memory`).
 
 ```text
 backend/
   src/app/
-    api/            # FastAPI routers with request/response schemas
-    repositories/   # Database access, permission checks, S3 storage
-    config.py       # Settings (pydantic-settings)
-    database.py     # Engine and session factory
-    errors.py       # Domain exceptions
-    models.py       # SQLAlchemy models
-    security.py     # Password hashing and JWT
-    main.py         # App factory
-  migrations/       # Alembic migrations
-  tests/            # Unit and PostgreSQL integration tests
-frontend/           # (planned)
+    core/
+      config.py         # Settings (pydantic-settings)
+      database.py       # SQLAlchemy Base, engine and session factory
+      security.py       # Argon2 password hashing, JWT
+      exceptions.py     # Domain error hierarchy
+      dependencies.py   # Shared FastAPI dependencies: settings, session, storage, current user
+      openapi.py        # Error response schema for Swagger
+    models/             # user.py, project.py
+    schemas/            # Request/response models: auth, user, project, health
+    repositories/       # Database access only: user.py, project.py
+    services/           # auth.py, project.py, permissions.py
+    api/                # Routers: auth.py, projects.py, health.py
+    storage/            # base.py (Protocol), s3.py, memory.py
+    main.py             # App factory: routers under /api/v1, exception handlers, lifespan
+  migrations/           # Alembic migrations (env.py imports app.models)
+  tests/
+    unit/               # Services, permissions, storage, error mapping (no database)
+    integration/        # API tests against PostgreSQL
+frontend/               # (planned)
 ```
+
+A new feature (for example pages) adds one file to each layer, registers its router in `main.py`
+and its model in `models/__init__.py`.
 
 ## Getting started
 
