@@ -2,6 +2,7 @@ import { MembersButton } from '@/features/members/components/MembersButton';
 import { PagesSection } from '@/features/pages/components/PagesSection';
 import { ProjectSwitcher } from '@/features/projects/components/ProjectSwitcher';
 import { SearchButton } from '@/features/search/components/SearchButton';
+import { TrashButton } from '@/features/trash/components/TrashButton';
 
 export function Sidebar() {
   return (
@@ -16,6 +17,7 @@ export function Sidebar() {
       <PagesSection />
       <div className="border-t border-border p-2">
         <MembersButton />
+        <TrashButton />
       </div>
     </nav>
   );
