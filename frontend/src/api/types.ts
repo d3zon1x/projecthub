@@ -19,3 +19,6 @@ export type TrashedPage = Schemas['TrashedPageResponse'];
 export type PageCreateRequest = Schemas['PageCreateRequest'];
 export type PageUpdateRequest = Schemas['PageUpdateRequest'];
 export type PageMoveRequest = Schemas['PageMoveRequest'];
+
+export type PageVersionSummary = Schemas['PageVersionSummaryResponse'];
+export type PageVersion = Schemas['PageVersionResponse'];

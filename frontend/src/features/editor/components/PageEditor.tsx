@@ -1,6 +1,6 @@
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Columns2, Eye, FileCode } from 'lucide-react';
+import { Columns2, Eye, FileCode, History } from 'lucide-react';
 import {
   useDeferredValue,
   useEffect,
@@ -12,8 +12,11 @@ import {
 
 import { errorMessage } from '@/api/ApiError';
 import type { Page } from '@/api/types';
+import { IconButton } from '@/components/IconButton';
+import { Modal } from '@/components/Modal';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
 import { toast } from '@/components/toastStore';
+import { HistoryPanel } from '@/features/history/components/HistoryPanel';
 import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
 import { pageQuery } from '@/features/pages/hooks/usePages';
@@ -53,6 +56,7 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
   const [content, setContent] = useState(page.content_md);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
   const [reloading, setReloading] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const previewContent = useDeferredValue(content);
 
   const showServerVersion = (latest: Page) => {
@@ -201,6 +205,13 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
           options={VIEW_MODES}
           onChange={changeMode}
         />
+        <IconButton
+          icon={History}
+          label="Version history"
+          onClick={() => {
+            setHistoryOpen(true);
+          }}
+        />
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -244,6 +255,20 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
       </div>
 
       <StatusBar state={state} content={content} cursor={cursor} />
+
+      <Modal
+        variant="sheet"
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        title="Version history"
+        description={title.trim() || page.title}
+      >
+        <HistoryPanel
+          pageId={page.id}
+          revision={state.revision}
+          isSaved={state.status === 'saved'}
+        />
+      </Modal>
 
       <ConflictDialog
         open={state.status === 'conflict'}
