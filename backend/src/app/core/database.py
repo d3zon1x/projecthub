@@ -24,7 +24,7 @@ class DatabaseManager:
         engine = create_engine(
             settings.database_url,
             pool_pre_ping=True,
-            future=True,
+            connect_args={"options": f"-c statement_timeout={settings.database_statement_timeout_ms}"},
         )
         session_factory = sessionmaker(
             bind=engine,

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     app_name: str = Field(default="ProjectHub API")
 
     database_url: str = Field(min_length=1)
+    database_statement_timeout_ms: int = Field(default=15_000, gt=0, description="Cancel queries running longer")
 
     jwt_secret: str = Field(min_length=32, description="HS256 key: at least 32 characters (RFC 7518, 3.2)")
     jwt_algorithm: str = Field(default="HS256")

@@ -6,6 +6,9 @@ from sqlalchemy.orm import Session, aliased, defer
 
 from app.models.page import SEARCH_CONFIG, Page, search_document
 
+PAGE_TREE_LOCK = 1
+"""First key of the advisory lock that serializes tree changes; the second key is the project id."""
+
 SNIPPET_OPTIONS = "StartSel=**, StopSel=**, MaxWords=30, MinWords=10"
 """ts_headline options: matches are wrapped in Markdown bold so the snippet renders like the page."""
 
@@ -17,6 +20,10 @@ class PageRepository:
     def get(self, page_id: int) -> Page | None:
         """Return the page whether it is active or in the trash."""
         return self._session.get(Page, page_id)
+
+    def get_fresh(self, page_id: int) -> Page | None:
+        """Re-read the page from the database, replacing any state cached in the session."""
+        return self._session.get(Page, page_id, populate_existing=True)
 
     def get_active(self, page_id: int) -> Page | None:
         """Return the page unless it does not exist or is in the trash."""
@@ -49,6 +56,14 @@ class PageRepository:
             Page.deleted_at.is_(None),
         )
         return self._session.execute(stmt).scalar_one()
+
+    def lock_tree(self, project_id: int) -> None:
+        """Serialize tree changes of one project until the transaction ends.
+
+        Checks such as "the parent is active" or "the new parent is not a descendant" are only valid
+        while no other transaction changes the tree, so create/move/trash/restore/delete take this lock first.
+        """
+        self._session.execute(select(func.pg_advisory_xact_lock(PAGE_TREE_LOCK, project_id)))
 
     def is_in_subtree(self, *, root_id: int, page_id: int) -> bool:
         """Whether ``page_id`` is ``root_id`` itself or one of its descendants."""
@@ -163,8 +178,11 @@ class PageRepository:
 
     @staticmethod
     def _subtree_ids(root_id: int) -> Select[tuple[int]]:
-        """Recursive CTE selecting ``root_id`` and the ids of all its descendants, trashed or not."""
+        """Recursive CTE selecting ``root_id`` and the ids of all its descendants, trashed or not.
+
+        ``UNION`` (not ``UNION ALL``) drops ids that were already found, so the query ends even on a cycle.
+        """
         subtree = select(Page.id).where(Page.id == root_id).cte("subtree", recursive=True)
         children = select(Page.id).join(subtree, Page.parent_id == subtree.c.id)
-        subtree = subtree.union_all(children)
+        subtree = subtree.union(children)
         return select(subtree.c.id)

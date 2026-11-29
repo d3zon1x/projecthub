@@ -31,6 +31,7 @@ class PageService:
 
     def create(self, *, project_id: int, user_id: int, title: str, parent_id: int | None) -> Page:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
+        self._pages.lock_tree(project_id)
         if parent_id is not None:
             self._ensure_valid_parent(project_id=project_id, parent_id=parent_id)
 
@@ -95,7 +96,7 @@ class PageService:
 
     def move(self, *, page_id: int, user_id: int, parent_id: int | None, position: int) -> Page:
         """Move the page under ``parent_id`` at ``position`` and renumber the old and new siblings."""
-        page = self.get(page_id=page_id, user_id=user_id)
+        page = self._lock_tree_of_active(page_id=page_id, user_id=user_id)
         if parent_id is not None:
             self._ensure_valid_parent(project_id=page.project_id, parent_id=parent_id)
             if self._pages.is_in_subtree(root_id=page.id, page_id=parent_id):
@@ -118,7 +119,7 @@ class PageService:
         return self._pages.reload(page)
 
     def move_to_trash(self, *, page_id: int, user_id: int) -> None:
-        page = self.get(page_id=page_id, user_id=user_id)
+        page = self._lock_tree_of_active(page_id=page_id, user_id=user_id)
         self._pages.soft_delete_subtree(page.id)
         self._session.commit()
 
@@ -128,7 +129,7 @@ class PageService:
 
     def restore(self, *, page_id: int, user_id: int) -> Page:
         """Restore the page with its descendants; it goes to the root when its parent is still trashed."""
-        page = self._get_trashed(page_id=page_id, user_id=user_id)
+        page = self._lock_tree_of_trashed(page_id=page_id, user_id=user_id)
 
         parent_id = page.parent_id
         if parent_id is not None and self._pages.get_active(parent_id) is None:
@@ -140,18 +141,31 @@ class PageService:
         return self._pages.reload(page)
 
     def delete_permanently(self, *, page_id: int, user_id: int) -> None:
-        page = self._get_trashed(page_id=page_id, user_id=user_id)
+        page = self._lock_tree_of_trashed(page_id=page_id, user_id=user_id)
         self._pages.delete(page)
         self._session.commit()
 
-    def _get_trashed(self, *, page_id: int, user_id: int) -> Page:
+    def _lock_tree_of_active(self, *, page_id: int, user_id: int) -> Page:
+        """Check access, lock the project's tree, then re-read the page so it reflects committed changes."""
+        page = self.get(page_id=page_id, user_id=user_id)
+        self._pages.lock_tree(page.project_id)
+        fresh = self._pages.get_fresh(page_id)
+        if fresh is None or fresh.deleted_at is not None:
+            raise NotFoundError("Page not found")
+        return fresh
+
+    def _lock_tree_of_trashed(self, *, page_id: int, user_id: int) -> Page:
         page = self._pages.get(page_id)
         if page is None:
             raise NotFoundError("Page not found")
         self._permissions.require_member(project_id=page.project_id, user_id=user_id)
-        if page.deleted_at is None:
+        self._pages.lock_tree(page.project_id)
+        fresh = self._pages.get_fresh(page_id)
+        if fresh is None:
+            raise NotFoundError("Page not found")
+        if fresh.deleted_at is None:
             raise ConflictError("Page is not in the trash")
-        return page
+        return fresh
 
     def _ensure_valid_parent(self, *, project_id: int, parent_id: int) -> None:
         parent = self._pages.get_active(parent_id)

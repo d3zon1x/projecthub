@@ -30,6 +30,7 @@ def page() -> Page:
 def pages(page: Page) -> MagicMock:
     repository: MagicMock = create_autospec(PageRepository, instance=True)
     repository.get_active.side_effect = lambda page_id: page if page_id == PAGE_ID else None
+    repository.get_fresh.side_effect = lambda page_id: page if page_id == PAGE_ID else None
     repository.reload.side_effect = lambda reloaded: reloaded
     return repository
 
@@ -54,6 +55,7 @@ def test_create_root_page_appends_after_last_sibling(
 
     created = service.create(project_id=PROJECT_ID, user_id=PARTICIPANT_ID, title="Roadmap", parent_id=None)
 
+    pages.lock_tree.assert_called_once_with(PROJECT_ID)
     pages.next_position.assert_called_once_with(project_id=PROJECT_ID, parent_id=None)
     pages.add.assert_called_once_with(created)
     session.commit.assert_called_once_with()
@@ -226,6 +228,7 @@ def test_move_into_own_subtree_is_rejected(service: PageService, pages: MagicMoc
 def test_move_to_trash_soft_deletes_subtree(service: PageService, pages: MagicMock, session: MagicMock) -> None:
     service.move_to_trash(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
 
+    pages.lock_tree.assert_called_once_with(PROJECT_ID)
     pages.soft_delete_subtree.assert_called_once_with(PAGE_ID)
     session.commit.assert_called_once_with()
 
@@ -243,6 +246,7 @@ def trashed_child(pages: MagicMock) -> Page:
     child = _sibling(400, 3, parent_id=50)
     child.deleted_at = datetime.now(UTC)
     pages.get.side_effect = lambda page_id: child if page_id == 400 else None
+    pages.get_fresh.side_effect = pages.get.side_effect
     pages.next_position.return_value = 7
     return child
 
@@ -276,6 +280,8 @@ def test_restore_moves_to_root_when_parent_is_trashed(
 
 def test_restore_and_permanent_delete_require_trashed_page(service: PageService, pages: MagicMock, page: Page) -> None:
     pages.get.return_value = page
+    pages.get_fresh.side_effect = None
+    pages.get_fresh.return_value = page
 
     with pytest.raises(ConflictError, match="Page is not in the trash"):
         service.restore(page_id=PAGE_ID, user_id=PARTICIPANT_ID)
@@ -312,3 +318,31 @@ def test_search_wraps_matches_with_snippets(service: PageService, pages: MagicMo
     pages.search.assert_called_once_with(project_id=PROJECT_ID, query="match")
     assert result.page is page
     assert result.snippet == "**match**"
+
+
+def test_move_of_page_trashed_while_waiting_for_the_lock_raises_not_found(
+    service: PageService,
+    pages: MagicMock,
+    page: Page,
+) -> None:
+    trashed = Page(id=PAGE_ID, project_id=PROJECT_ID, title="Home", position=0, deleted_at=datetime.now(UTC))
+    pages.get_fresh.side_effect = lambda page_id: trashed
+
+    with pytest.raises(NotFoundError):
+        service.move(page_id=PAGE_ID, user_id=PARTICIPANT_ID, parent_id=None, position=0)
+
+    pages.place_children.assert_not_called()
+
+
+def test_permanent_delete_of_page_restored_while_waiting_for_the_lock_is_rejected(
+    service: PageService,
+    pages: MagicMock,
+    trashed_child: Page,
+) -> None:
+    restored = Page(id=400, project_id=PROJECT_ID, title="Child", position=0)
+    pages.get_fresh.side_effect = lambda page_id: restored
+
+    with pytest.raises(ConflictError):
+        service.delete_permanently(page_id=400, user_id=PARTICIPANT_ID)
+
+    pages.delete.assert_not_called()
