@@ -6,6 +6,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 
+MAX_TITLE_LENGTH = 200
+MAX_CONTENT_LENGTH = 1_000_000
+"""Maximum Markdown length in characters; every version stores another copy of the content."""
+
 
 class Page(Base):
     """A Markdown page inside a project's page tree. ``deleted_at`` marks a page that is in the trash."""
@@ -26,7 +30,7 @@ class Page(Base):
         nullable=True,
         index=True,
     )
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(MAX_TITLE_LENGTH), nullable=False)
     content_md: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")

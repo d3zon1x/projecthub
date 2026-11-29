@@ -4,19 +4,16 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.types import DbId, DbText
-from app.models.page import Page
-
-MAX_CONTENT_LENGTH = 1_000_000
-"""Maximum Markdown length in characters; every version stores another copy of the content."""
+from app.models.page import MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH, Page
 
 
 class PageCreateRequest(BaseModel):
-    title: DbText = Field(min_length=1, max_length=200)
+    title: DbText = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
     parent_id: DbId | None = None
 
 
 class PageUpdateRequest(BaseModel):
-    title: DbText | None = Field(default=None, min_length=1, max_length=200)
+    title: DbText | None = Field(default=None, min_length=1, max_length=MAX_TITLE_LENGTH)
     content_md: DbText | None = Field(default=None, max_length=MAX_CONTENT_LENGTH)
     base_revision: int = Field(ge=1, description="Revision the client's edit is based on")
 

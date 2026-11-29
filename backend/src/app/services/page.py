@@ -41,7 +41,15 @@ class PageService:
         self._attachments = attachments
         self._storage = storage
 
-    def create(self, *, project_id: int, user_id: int, title: str, parent_id: int | None) -> Page:
+    def create(
+        self,
+        *,
+        project_id: int,
+        user_id: int,
+        title: str,
+        parent_id: int | None,
+        content_md: str = "",
+    ) -> Page:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
         self._pages.lock_tree(project_id)
         if parent_id is not None:
@@ -51,6 +59,7 @@ class PageService:
             project_id=project_id,
             parent_id=parent_id,
             title=title,
+            content_md=content_md,
             position=self._pages.next_position(project_id=project_id, parent_id=parent_id),
             created_by=user_id,
             updated_by=user_id,

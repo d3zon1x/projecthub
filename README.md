@@ -2,7 +2,7 @@
 
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
-> **Status:** early development. Auth, projects and Markdown pages with a page tree, trash, search, version history and file attachments are in place; Markdown import and export are next.
+> **Status:** early development. Auth, projects and Markdown pages with a page tree, trash, search, version history, file attachments and Markdown import/export are in place; the React frontend is next.
 
 ## Features
 
@@ -18,12 +18,13 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Full-text search over page titles and content (PostgreSQL, ranked, with highlighted snippets)
 - Attachments: images, PDF and text files stored in S3 (LocalStack in development). Extension, declared
   content type and the file's bytes must agree; files above `MAX_FILE_SIZE_BYTES` get `413`, other types `415`
+- Markdown import and export: a `.md` file becomes a page (title from its first `# ` heading, otherwise
+  the file name) and any page can be downloaded as a `.md` file
 - Version history: the state before an edit is saved automatically when another member edits or the last
   version is older than `VERSION_SNAPSHOT_INTERVAL_SECONDS` (default 10 minutes); versions can also be saved
   explicitly and restored as a new revision
 
 **Planned**
-- Import and export of `.md` files
 - React + TypeScript + Tailwind frontend
 
 ## Tech stack
@@ -88,8 +89,8 @@ backend/
     schemas/            # Request/response models: auth, user, project, page, page_version, attachment, health
     repositories/       # Database access only: user, project, page, page_version, attachment
     services/           # auth, project, page, page_history (snapshot rules), page_version, attachment,
-                        # file_types (upload rules), permissions
-    api/                # Routers: auth, projects, pages, page_versions, attachments, health
+                        # file_types (upload rules), markdown (import/export), permissions
+    api/                # Routers: auth, projects, pages, markdown, page_versions, attachments, health
     storage/            # base.py (Protocol), s3.py, memory.py
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
@@ -169,6 +170,8 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/projects/{project_id}/trash` | Trashed pages whose parent is not trashed | member |
 | `GET` | `/api/v1/pages/{page_id}` | Page with `content_md` and `revision` | member |
 | `PATCH` | `/api/v1/pages/{page_id}` | Edit `title` / `content_md` with `base_revision`; `409` on a stale revision | member |
+| `GET` | `/api/v1/pages/{page_id}/export` | Download the page as a `.md` file named after its title | member |
+| `POST` | `/api/v1/projects/{project_id}/pages/import` | Create a page from a UTF-8 `.md` file (multipart `file`, optional `parent_id`) | member |
 | `PATCH` | `/api/v1/pages/{page_id}/move` | Move to `parent_id` (or `null` for root) at `position` | member |
 | `DELETE` | `/api/v1/pages/{page_id}` | Move the page and its subpages to the trash | member |
 | `POST` | `/api/v1/pages/{page_id}/restore` | Restore from the trash (to the root if the parent is still trashed) | member |

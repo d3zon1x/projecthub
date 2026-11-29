@@ -10,6 +10,7 @@ from sqlalchemy.exc import DataError
 from app.api.attachments import router as attachments_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.markdown import router as markdown_router
 from app.api.page_versions import router as page_versions_router
 from app.api.pages import router as pages_router
 from app.api.projects import router as projects_router
@@ -74,6 +75,7 @@ def _build_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_V1_PREFIX)
     api_router.include_router(auth_router)
     api_router.include_router(projects_router)
+    api_router.include_router(markdown_router)
     api_router.include_router(pages_router)
     api_router.include_router(page_versions_router)
     api_router.include_router(attachments_router)
