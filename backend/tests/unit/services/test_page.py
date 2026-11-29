@@ -42,8 +42,22 @@ def history() -> MagicMock:
 
 
 @pytest.fixture
-def service(session: MagicMock, pages: MagicMock, projects: MagicMock, history: MagicMock) -> PageService:
-    return PageService(session=session, pages=pages, permissions=ProjectPermissions(projects), history=history)
+def service(
+    session: MagicMock,
+    pages: MagicMock,
+    projects: MagicMock,
+    history: MagicMock,
+    attachments: MagicMock,
+    storage: MagicMock,
+) -> PageService:
+    return PageService(
+        session=session,
+        pages=pages,
+        permissions=ProjectPermissions(projects),
+        history=history,
+        attachments=attachments,
+        storage=storage,
+    )
 
 
 def test_create_root_page_appends_after_last_sibling(
@@ -308,6 +322,22 @@ def test_delete_permanently_removes_trashed_page(
 
     pages.delete.assert_called_once_with(trashed_child)
     session.commit.assert_called_once_with()
+
+
+def test_delete_permanently_removes_subtree_attachment_files_after_commit(
+    service: PageService,
+    pages: MagicMock,
+    attachments: MagicMock,
+    events: list[str],
+    trashed_child: Page,
+) -> None:
+    pages.subtree_ids.return_value = [400, 401]
+    attachments.storage_keys_for_pages.return_value = ["x"]
+
+    service.delete_permanently(page_id=400, user_id=PARTICIPANT_ID)
+
+    attachments.storage_keys_for_pages.assert_called_once_with([400, 401])
+    assert events == ["commit", "delete x"]
 
 
 def test_search_wraps_matches_with_snippets(service: PageService, pages: MagicMock, page: Page) -> None:

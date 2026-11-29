@@ -36,6 +36,7 @@ def get_storage(request: Request) -> StorageBackend:
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 SessionDep = Annotated[Session, Depends(get_db_session)]
+StorageDep = Annotated[StorageBackend, Depends(get_storage)]
 
 
 def get_current_user(

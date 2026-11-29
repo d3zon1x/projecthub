@@ -2,9 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.dependencies import CurrentUser, SessionDep
+from app.core.dependencies import CurrentUser, SessionDep, StorageDep
 from app.core.openapi import error_responses
 from app.core.types import IdPath
+from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
 from app.schemas.project import AddMemberRequest, MemberResponse, ProjectResponse, ProjectUpsertRequest
@@ -14,13 +15,15 @@ from app.services.project import ProjectService
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-def get_project_service(session: SessionDep) -> ProjectService:
+def get_project_service(session: SessionDep, storage: StorageDep) -> ProjectService:
     projects = ProjectRepository(session)
     return ProjectService(
         session=session,
         projects=projects,
         users=UserRepository(session),
         permissions=ProjectPermissions(projects),
+        attachments=AttachmentRepository(session),
+        storage=storage,
     )
 
 

@@ -50,7 +50,7 @@ def test_settings() -> Settings:
 def database(test_settings: Settings) -> Iterator[Engine]:
     """Separate database for integration tests, migrated to the latest revision once per run."""
     _create_database_if_missing(test_settings.database_url)
-    alembic_config = Config(str(BACKEND_DIR / "alembic.ini"))
+    alembic_config = Config()  # no ini file, so Alembic leaves the test run's logging configuration alone
     alembic_config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     alembic_config.set_main_option("sqlalchemy.url", test_settings.database_url)
     command.upgrade(alembic_config, "head")

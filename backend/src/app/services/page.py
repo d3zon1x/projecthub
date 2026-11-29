@@ -4,9 +4,11 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError, StaleRevisionError, ValidationError
 from app.models.page import Page
+from app.repositories.attachment import AttachmentRepository
 from app.repositories.page import PageRepository
 from app.services.page_history import PageHistory
 from app.services.permissions import ProjectPermissions
+from app.storage.base import StorageBackend, delete_objects_quietly
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,11 +31,15 @@ class PageService:
         pages: PageRepository,
         permissions: ProjectPermissions,
         history: PageHistory,
+        attachments: AttachmentRepository,
+        storage: StorageBackend,
     ) -> None:
         self._session = session
         self._pages = pages
         self._permissions = permissions
         self._history = history
+        self._attachments = attachments
+        self._storage = storage
 
     def create(self, *, project_id: int, user_id: int, title: str, parent_id: int | None) -> Page:
         self._permissions.require_member(project_id=project_id, user_id=user_id)
@@ -112,7 +118,7 @@ class PageService:
 
     def move(self, *, page_id: int, user_id: int, parent_id: int | None, position: int) -> Page:
         """Move the page under ``parent_id`` at ``position`` and renumber the old and new siblings."""
-        page = self._lock_tree_of_active(page_id=page_id, user_id=user_id)
+        page = self.lock_active_page(page_id=page_id, user_id=user_id)
         if parent_id is not None:
             self._ensure_valid_parent(project_id=page.project_id, parent_id=parent_id)
             if self._pages.is_in_subtree(root_id=page.id, page_id=parent_id):
@@ -135,7 +141,7 @@ class PageService:
         return self._pages.reload(page)
 
     def move_to_trash(self, *, page_id: int, user_id: int) -> None:
-        page = self._lock_tree_of_active(page_id=page_id, user_id=user_id)
+        page = self.lock_active_page(page_id=page_id, user_id=user_id)
         self._pages.soft_delete_subtree(page.id)
         self._session.commit()
 
@@ -157,11 +163,14 @@ class PageService:
         return self._pages.reload(page)
 
     def delete_permanently(self, *, page_id: int, user_id: int) -> None:
+        """Delete a trashed page with its descendants and their attachment files."""
         page = self._lock_tree_of_trashed(page_id=page_id, user_id=user_id)
+        storage_keys = self._attachments.storage_keys_for_pages(self._pages.subtree_ids(page.id))
         self._pages.delete(page)
         self._session.commit()
+        delete_objects_quietly(self._storage, storage_keys)
 
-    def _lock_tree_of_active(self, *, page_id: int, user_id: int) -> Page:
+    def lock_active_page(self, *, page_id: int, user_id: int) -> Page:
         """Check access, lock the project's tree, then re-read the page so it reflects committed changes."""
         page = self.get(page_id=page_id, user_id=user_id)
         self._pages.lock_tree(page.project_id)

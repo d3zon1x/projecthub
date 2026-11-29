@@ -1,6 +1,8 @@
+from unittest.mock import MagicMock
+
 import pytest
 
-from app.storage.base import StorageObjectNotFoundError
+from app.storage.base import StorageObjectNotFoundError, delete_objects_quietly
 from app.storage.memory import InMemoryStorage
 
 
@@ -41,3 +43,15 @@ def test_presigned_url_contains_key_and_expiry() -> None:
     url = InMemoryStorage().presigned_url(key="file.txt", expires_in=60)
 
     assert url == "memory://file.txt?expires_in=60"
+
+
+def test_delete_objects_quietly_keeps_going_and_logs_failures(
+    storage: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    storage.delete.side_effect = [OSError("unavailable"), None]
+
+    delete_objects_quietly(storage, ["broken", "fine"])
+
+    assert storage.delete.call_count == 2
+    assert "Could not delete storage object broken" in caplog.text

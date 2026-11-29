@@ -5,8 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models.project import Project, ProjectRole
+from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
+from app.storage.base import StorageBackend
 from tests.unit.constants import OWNER_ID, PARTICIPANT_ID, PROJECT_ID
 
 
@@ -48,3 +50,24 @@ def projects(project: Project) -> MagicMock:
         roles.get(user_id) if project_id == PROJECT_ID else None
     )
     return repository
+
+
+@pytest.fixture
+def attachments() -> MagicMock:
+    repository: MagicMock = create_autospec(AttachmentRepository, instance=True)
+    return repository
+
+
+@pytest.fixture
+def storage() -> MagicMock:
+    backend: MagicMock = create_autospec(StorageBackend, instance=True)
+    return backend
+
+
+@pytest.fixture
+def events(session: MagicMock, storage: MagicMock) -> list[str]:
+    """Order of commits and storage deletes, to check that rows are removed before their files."""
+    recorded: list[str] = []
+    session.commit.side_effect = lambda: recorded.append("commit")
+    storage.delete.side_effect = lambda *, key: recorded.append(f"delete {key}")
+    return recorded

@@ -3,9 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.dependencies import CurrentUser, SessionDep, SettingsDep
+from app.core.dependencies import CurrentUser, SessionDep, SettingsDep, StorageDep
 from app.core.openapi import REVISION_CONFLICT_RESPONSE, error_responses
 from app.core.types import DbText, IdPath, LimitQuery
+from app.repositories.attachment import AttachmentRepository
 from app.repositories.page import PageRepository
 from app.repositories.page_version import PageVersionRepository
 from app.repositories.project import ProjectRepository
@@ -35,12 +36,14 @@ def get_page_history(session: SessionDep, settings: SettingsDep) -> PageHistory:
 PageHistoryDep = Annotated[PageHistory, Depends(get_page_history)]
 
 
-def get_page_service(session: SessionDep, history: PageHistoryDep) -> PageService:
+def get_page_service(session: SessionDep, history: PageHistoryDep, storage: StorageDep) -> PageService:
     return PageService(
         session=session,
         pages=PageRepository(session),
         permissions=ProjectPermissions(ProjectRepository(session)),
         history=history,
+        attachments=AttachmentRepository(session),
+        storage=storage,
     )
 
 

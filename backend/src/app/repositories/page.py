@@ -65,6 +65,10 @@ class PageRepository:
         """
         self._session.execute(select(func.pg_advisory_xact_lock(PAGE_TREE_LOCK, project_id)))
 
+    def subtree_ids(self, root_id: int) -> list[int]:
+        """``root_id`` and the ids of all its descendants."""
+        return list(self._session.scalars(self._subtree_ids(root_id)))
+
     def is_in_subtree(self, *, root_id: int, page_id: int) -> bool:
         """Whether ``page_id`` is ``root_id`` itself or one of its descendants."""
         subtree = self._subtree_ids(root_id).subquery()

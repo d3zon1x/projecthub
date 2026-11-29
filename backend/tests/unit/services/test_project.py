@@ -11,12 +11,20 @@ from tests.unit.constants import OUTSIDER_ID, OWNER_ID, PARTICIPANT_ID, PROJECT_
 
 
 @pytest.fixture
-def service(session: MagicMock, projects: MagicMock, users: MagicMock) -> ProjectService:
+def service(
+    session: MagicMock,
+    projects: MagicMock,
+    users: MagicMock,
+    attachments: MagicMock,
+    storage: MagicMock,
+) -> ProjectService:
     return ProjectService(
         session=session,
         projects=projects,
         users=users,
         permissions=ProjectPermissions(projects),
+        attachments=attachments,
+        storage=storage,
     )
 
 
@@ -89,6 +97,19 @@ def test_delete_by_owner_removes_project(
 
     projects.delete.assert_called_once_with(project)
     session.commit.assert_called_once_with()
+
+
+def test_delete_removes_attachment_files_after_commit(
+    service: ProjectService,
+    attachments: MagicMock,
+    events: list[str],
+) -> None:
+    attachments.storage_keys_for_project.return_value = ["a", "b"]
+
+    service.delete(project_id=PROJECT_ID, user_id=OWNER_ID)
+
+    attachments.storage_keys_for_project.assert_called_once_with(PROJECT_ID)
+    assert events == ["commit", "delete a", "delete b"]
 
 
 def test_add_member_rejects_participant(service: ProjectService, users: MagicMock) -> None:

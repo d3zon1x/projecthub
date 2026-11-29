@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
+from app.api.attachments import router as attachments_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.page_versions import router as page_versions_router
@@ -19,7 +20,9 @@ from app.core.exceptions import (
     ConflictError,
     DomainError,
     NotFoundError,
+    PayloadTooLargeError,
     PermissionDeniedError,
+    UnsupportedMediaTypeError,
     ValidationError,
 )
 from app.storage.base import StorageBackend
@@ -34,6 +37,8 @@ ERROR_STATUS_CODES: dict[type[DomainError], int] = {
     PermissionDeniedError: status.HTTP_403_FORBIDDEN,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
+    UnsupportedMediaTypeError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
 }
 
 ExceptionHandler = Callable[[Request, Exception], Awaitable[JSONResponse]]
@@ -71,6 +76,7 @@ def _build_api_router() -> APIRouter:
     api_router.include_router(projects_router)
     api_router.include_router(pages_router)
     api_router.include_router(page_versions_router)
+    api_router.include_router(attachments_router)
     return api_router
 
 

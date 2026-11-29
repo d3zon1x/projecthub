@@ -37,6 +37,14 @@ class ConflictError(DomainError):
     """The action conflicts with the current state of a resource (409)."""
 
 
+class PayloadTooLargeError(DomainError):
+    """The uploaded content exceeds the allowed size (413)."""
+
+
+class UnsupportedMediaTypeError(DomainError):
+    """The uploaded content is not of an accepted type (415)."""
+
+
 class StaleRevisionError(ConflictError):
     """Optimistic locking failed: the resource was changed after the client read ``base_revision``."""
 

@@ -2,9 +2,11 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.models.project import ProjectMember, ProjectRole
+from app.repositories.attachment import AttachmentRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.user import UserRepository
 from app.services.permissions import ProjectAccess, ProjectPermissions
+from app.storage.base import StorageBackend, delete_objects_quietly
 
 
 class ProjectService:
@@ -15,11 +17,15 @@ class ProjectService:
         projects: ProjectRepository,
         users: UserRepository,
         permissions: ProjectPermissions,
+        attachments: AttachmentRepository,
+        storage: StorageBackend,
     ) -> None:
         self._session = session
         self._projects = projects
         self._users = users
         self._permissions = permissions
+        self._attachments = attachments
+        self._storage = storage
 
     def create(self, *, user_id: int, name: str, description: str) -> ProjectAccess:
         project = self._projects.create(name=name, description=description, owner_id=user_id)
@@ -45,8 +51,10 @@ class ProjectService:
             user_id=user_id,
             action="delete the project",
         )
+        storage_keys = self._attachments.storage_keys_for_project(project_id)
         self._projects.delete(access.project)
         self._session.commit()
+        delete_objects_quietly(self._storage, storage_keys)
 
     def add_member(self, *, project_id: int, user_id: int, login: str) -> ProjectMember:
         self._permissions.require_owner(project_id=project_id, user_id=user_id, action="add members")

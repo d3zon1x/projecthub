@@ -2,7 +2,7 @@
 
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
-> **Status:** early development. Auth, projects and Markdown pages with a page tree, trash, search and version history are in place; attachments are next.
+> **Status:** early development. Auth, projects and Markdown pages with a page tree, trash, search, version history and file attachments are in place; Markdown import and export are next.
 
 ## Features
 
@@ -16,12 +16,13 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Page tree: move a page to another parent or position (cycles are rejected, siblings are renumbered)
 - Trash: deleting a page moves it and its subpages to the trash; restore or delete permanently
 - Full-text search over page titles and content (PostgreSQL, ranked, with highlighted snippets)
+- Attachments: images, PDF and text files stored in S3 (LocalStack in development). Extension, declared
+  content type and the file's bytes must agree; files above `MAX_FILE_SIZE_BYTES` get `413`, other types `415`
 - Version history: the state before an edit is saved automatically when another member edits or the last
   version is older than `VERSION_SNAPSHOT_INTERVAL_SECONDS` (default 10 minutes); versions can also be saved
   explicitly and restored as a new revision
 
 **Planned**
-- Image and file attachments stored in S3
 - Import and export of `.md` files
 - React + TypeScript + Tailwind frontend
 
@@ -83,11 +84,12 @@ backend/
       exceptions.py     # Domain error hierarchy
       dependencies.py   # Shared FastAPI dependencies: settings, session, storage, current user
       openapi.py        # Error response schema for Swagger
-    models/             # user.py, project.py, page.py, page_version.py
-    schemas/            # Request/response models: auth, user, project, page, page_version, health
-    repositories/       # Database access only: user.py, project.py, page.py, page_version.py
-    services/           # auth, project, page, page_history (snapshot rules), page_version, permissions
-    api/                # Routers: auth, projects, pages, page_versions, health
+    models/             # user.py, project.py, page.py, page_version.py, attachment.py
+    schemas/            # Request/response models: auth, user, project, page, page_version, attachment, health
+    repositories/       # Database access only: user, project, page, page_version, attachment
+    services/           # auth, project, page, page_history (snapshot rules), page_version, attachment,
+                        # file_types (upload rules), permissions
+    api/                # Routers: auth, projects, pages, page_versions, attachments, health
     storage/            # base.py (Protocol), s3.py, memory.py
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
@@ -170,11 +172,15 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `PATCH` | `/api/v1/pages/{page_id}/move` | Move to `parent_id` (or `null` for root) at `position` | member |
 | `DELETE` | `/api/v1/pages/{page_id}` | Move the page and its subpages to the trash | member |
 | `POST` | `/api/v1/pages/{page_id}/restore` | Restore from the trash (to the root if the parent is still trashed) | member |
-| `DELETE` | `/api/v1/pages/{page_id}/permanent` | Delete a trashed page and its subpages for good | member |
+| `DELETE` | `/api/v1/pages/{page_id}/permanent` | Delete a trashed page and its subpages for good (with their files) | member |
 | `POST` | `/api/v1/pages/{page_id}/versions` | Save the current state as a version (`base_revision`) | member |
 | `GET` | `/api/v1/pages/{page_id}/versions?limit=50&offset=0` | Versions without content, newest first, with author login | member |
 | `GET` | `/api/v1/pages/{page_id}/versions/{version_id}` | Version with title and content | member |
 | `POST` | `/api/v1/pages/{page_id}/versions/{version_id}/restore` | Apply a version as a new revision (`base_revision`) | member |
+| `POST` | `/api/v1/pages/{page_id}/attachments` | Upload a file (multipart `file`): PNG, JPEG, GIF, WebP, PDF, TXT, MD | member |
+| `GET` | `/api/v1/pages/{page_id}/attachments` | Files attached to the page | member |
+| `GET` | `/api/v1/attachments/{attachment_id}` | Download the file | member |
+| `DELETE` | `/api/v1/attachments/{attachment_id}` | Delete the file | member |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.
