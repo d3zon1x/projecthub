@@ -15,7 +15,10 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-/** A radio group drawn as joined buttons; arrow keys move the selection. */
+/**
+ * A radio group drawn as joined buttons; arrow keys move the selection.
+ * On narrow screens options with an icon show only the icon (the label stays for screen readers).
+ */
 export function SegmentedControl<T extends string>({
   label,
   value,
@@ -66,7 +69,7 @@ export function SegmentedControl<T extends string>({
             )}
           >
             {Icon && <Icon aria-hidden className="size-3.5" />}
-            {option.label}
+            <span className={Icon ? 'max-xl:sr-only' : undefined}>{option.label}</span>
           </button>
         );
       })}

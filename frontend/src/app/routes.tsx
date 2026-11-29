@@ -10,28 +10,34 @@ import { ProjectsPage } from '@/features/projects/components/ProjectsPage';
 
 import { WorkspaceLayout } from './layouts/WorkspaceLayout';
 import { NotFoundPage } from './routes/NotFoundPage';
+import { RouteErrorPage } from './routes/RouteErrorPage';
 
 export const routes: RouteObject[] = [
   {
-    element: <GuestOnly />,
+    errorElement: <RouteErrorPage />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
-    ],
-  },
-  {
-    element: <RequireAuth />,
-    children: [
-      { path: '/', element: <ProjectsPage /> },
       {
-        path: '/projects/:projectId',
-        element: <WorkspaceLayout />,
+        element: <GuestOnly />,
         children: [
-          { index: true, element: <ProjectHome /> },
-          { path: 'pages/:pageId', element: <PageScreen /> },
+          { path: '/login', element: <LoginPage /> },
+          { path: '/register', element: <RegisterPage /> },
         ],
       },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: '/', element: <ProjectsPage /> },
+          {
+            path: '/projects/:projectId',
+            element: <WorkspaceLayout />,
+            children: [
+              { index: true, element: <ProjectHome /> },
+              { path: 'pages/:pageId', element: <PageScreen /> },
+            ],
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ];

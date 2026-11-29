@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/ApiError';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useRegister } from '../hooks/useSignIn';
 import {
@@ -16,6 +17,7 @@ import {
 import { AuthLayout } from './AuthLayout';
 
 export function RegisterPage() {
+  useDocumentTitle('Create an account');
   const location = useLocation();
   const register = useRegister();
   const [values, setValues] = useState<RegistrationValues>({

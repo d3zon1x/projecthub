@@ -23,7 +23,9 @@ import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
 import { useExportPage } from '@/features/pages/hooks/useMarkdownFiles';
 import { pageQuery } from '@/features/pages/hooks/usePages';
+import { useCurrentProject } from '@/features/projects/hooks/useCurrentProject';
 import { isModKey, isShortcutBlocked } from '@/lib/dom';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useAutosave } from '../hooks/useAutosave';
 import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
@@ -64,6 +66,8 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
   const uploads = useFileUploads(page.id);
   const exportPage = useExportPage();
   const previewContent = useDeferredValue(content);
+  const project = useCurrentProject();
+  useDocumentTitle(title.trim() || 'Untitled', project.name);
 
   const showServerVersion = (latest: Page) => {
     controller.reset(

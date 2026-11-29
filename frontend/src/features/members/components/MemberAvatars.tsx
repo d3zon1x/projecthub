@@ -16,7 +16,7 @@ export function MemberAvatars() {
     <div
       aria-label={`Members: ${members.data.map((member) => member.login).join(', ')}`}
       role="group"
-      className="flex items-center -space-x-1"
+      className="hidden items-center -space-x-1 xl:flex"
     >
       {shown.map((member) => (
         <Avatar key={member.login} login={member.login} size="sm" className="ring-2 ring-bg" />

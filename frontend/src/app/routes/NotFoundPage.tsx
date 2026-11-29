@@ -3,8 +3,10 @@ import { Link } from 'react-router';
 
 import { buttonStyles } from '@/components/buttonStyles';
 import { EmptyState } from '@/components/EmptyState';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 export function NotFoundPage() {
+  useDocumentTitle('Not found');
   return (
     <main className="px-8 py-10">
       <EmptyState

@@ -10,6 +10,7 @@ import { Logo } from '@/components/Logo';
 import { Skeleton } from '@/components/Skeleton';
 import { AccountMenu } from '@/features/auth/components/AccountMenu';
 import { MembersDialog } from '@/features/members/components/MembersDialog';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useProjects } from '../hooks/useProjects';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
@@ -38,6 +39,7 @@ function ProjectListSkeleton() {
 }
 
 export function ProjectsPage() {
+  useDocumentTitle('Projects');
   const projects = useProjects();
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<OpenAction | null>(null);

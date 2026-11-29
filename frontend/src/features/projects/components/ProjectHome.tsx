@@ -5,11 +5,13 @@ import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { useCreatePage, usePages } from '@/features/pages/hooks/usePages';
 import { pagePath } from '@/lib/paths';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useCurrentProject } from '../hooks/useCurrentProject';
 
 export function ProjectHome() {
   const project = useCurrentProject();
+  useDocumentTitle(project.name);
   const pages = usePages(project.id);
   const createPage = useCreatePage(project.id);
   const navigate = useNavigate();

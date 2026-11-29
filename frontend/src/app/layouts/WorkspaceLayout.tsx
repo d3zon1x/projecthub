@@ -1,7 +1,11 @@
+import * as Dialog from '@radix-ui/react-dialog';
+import { PanelLeft } from 'lucide-react';
+import { useState } from 'react';
 import { Outlet, useParams } from 'react-router';
 
 import { errorMessage, isApiError } from '@/api/ApiError';
 import { ErrorState } from '@/components/ErrorState';
+import { IconButton } from '@/components/IconButton';
 import { Skeleton } from '@/components/Skeleton';
 import { useProject } from '@/features/projects/hooks/useProjects';
 import { ProjectContext } from '@/features/projects/projectContext';
@@ -10,13 +14,42 @@ import { parseId } from '@/lib/ids';
 import { NotFoundPage } from '../routes/NotFoundPage';
 import { Sidebar } from './Sidebar';
 
+/** Below 1024px the sidebar is a drawer, opened from a slim bar above the page. */
+function SidebarDrawer({ projectName }: { projectName: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-2 lg:hidden">
+        <Dialog.Trigger asChild>
+          <IconButton icon={PanelLeft} label="Open sidebar" />
+        </Dialog.Trigger>
+        <span className="truncate font-medium text-text-strong">{projectName}</span>
+      </div>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay lg:hidden" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onClick={(event) => {
+            // Following a link (a page, another project) closes the drawer.
+            if ((event.target as Element).closest('a')) setOpen(false);
+          }}
+          className="fixed inset-y-0 left-0 z-50 shadow-float focus:outline-none lg:hidden"
+        >
+          <Dialog.Title className="sr-only">Sidebar</Dialog.Title>
+          <Sidebar />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 function ProjectWorkspace({ projectId }: { projectId: number }) {
   const project = useProject(projectId);
 
   if (project.isPending) {
     return (
       <div className="flex h-full">
-        <div className="flex w-sidebar flex-col gap-3 border-r border-border bg-sidebar p-3">
+        <div className="hidden w-sidebar flex-col gap-3 border-r border-border bg-sidebar p-3 lg:flex">
           <Skeleton className="h-7" />
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-5 w-32" />
@@ -40,8 +73,11 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   return (
     <ProjectContext value={project.data}>
       <div className="flex h-full">
-        <Sidebar />
+        <div className="hidden lg:flex">
+          <Sidebar />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col">
+          <SidebarDrawer projectName={project.data.name} />
           <Outlet />
         </div>
       </div>

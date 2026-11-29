@@ -5,12 +5,14 @@ import { errorMessage } from '@/api/ApiError';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useSignIn } from '../hooks/useSignIn';
 import { hasErrors, validateSignIn, type FormErrors, type SignInValues } from '../lib/validation';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
+  useDocumentTitle('Sign in');
   const location = useLocation();
   const signIn = useSignIn();
   const [values, setValues] = useState<SignInValues>({ login: '', password: '' });
