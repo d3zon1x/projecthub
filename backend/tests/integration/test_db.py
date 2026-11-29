@@ -5,6 +5,7 @@ from sqlalchemy import inspect
 from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
 from app.main import create_app
+from app.models.page import Page
 from app.models.project import Project, ProjectMember
 from app.models.user import User
 
@@ -31,12 +32,12 @@ def test_ready_returns_503_when_postgresql_unreachable() -> None:
     assert response.json() == {"status": "unavailable", "database": "unavailable"}
 
 
-def test_migrations_created_all_core_tables() -> None:
+def test_migrations_created_all_tables() -> None:
     db_manager = DatabaseManager.from_settings(get_settings())
     try:
         existing_tables = set(inspect(db_manager.engine).get_table_names())
     finally:
         db_manager.close()
 
-    expected_tables = {User.__tablename__, Project.__tablename__, ProjectMember.__tablename__}
+    expected_tables = {User.__tablename__, Project.__tablename__, ProjectMember.__tablename__, Page.__tablename__}
     assert expected_tables <= existing_tables

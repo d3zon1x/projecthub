@@ -6,7 +6,15 @@ base class to an HTTP status code, so routers never translate errors themselves.
 
 
 class DomainError(Exception):
-    """Base class for every error that is reported to the API client."""
+    """Base class for every error that is reported to the API client.
+
+    ``detail`` becomes the ``detail`` field of the JSON response; ``extra`` fields are added next to it.
+    """
+
+    def __init__(self, detail: str, **extra: object) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.extra = extra
 
 
 class ValidationError(DomainError):
@@ -27,3 +35,13 @@ class NotFoundError(DomainError):
 
 class ConflictError(DomainError):
     """The action conflicts with the current state of a resource (409)."""
+
+
+class StaleRevisionError(ConflictError):
+    """Optimistic locking failed: the resource was changed after the client read ``base_revision``."""
+
+    def __init__(self, current_revision: int) -> None:
+        super().__init__(
+            "Revision conflict: the content was changed by someone else",
+            current_revision=current_revision,
+        )

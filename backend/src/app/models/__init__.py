@@ -4,7 +4,8 @@ Importing this package registers every table on ``Base.metadata``, which Alembic
 and cross-table foreign keys rely on.
 """
 
+from app.models.page import Page
 from app.models.project import Project, ProjectMember, ProjectRole
 from app.models.user import User
 
-__all__ = ["Project", "ProjectMember", "ProjectRole", "User"]
+__all__ = ["Page", "Project", "ProjectMember", "ProjectRole", "User"]

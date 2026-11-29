@@ -2,7 +2,7 @@
 
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
-> **Status:** early development. Auth, projects and membership are in place; Markdown pages are next.
+> **Status:** early development. Auth, projects, membership and Markdown pages are in place; the page tree, trash and search are next.
 
 ## Features
 
@@ -11,10 +11,11 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Projects: create, list, view, update, delete
 - Project members: the owner adds registered users by login
 - Roles: `owner` (full control) and `participant` (read and edit, cannot delete the project or add members)
+- Markdown pages: create (optionally nested under a parent page), list, read, edit
+- Optimistic locking: every edit sends `base_revision`; a stale edit gets `409` with `current_revision`
 
 **Planned**
-- Markdown pages with a nested page tree and ordering
-- Autosave with optimistic locking (no silent overwrites between members)
+- Moving pages within the tree
 - Version history with restore
 - Image and file attachments stored in S3
 - Full-text search across a project's pages
@@ -80,11 +81,11 @@ backend/
       exceptions.py     # Domain error hierarchy
       dependencies.py   # Shared FastAPI dependencies: settings, session, storage, current user
       openapi.py        # Error response schema for Swagger
-    models/             # user.py, project.py
-    schemas/            # Request/response models: auth, user, project, health
-    repositories/       # Database access only: user.py, project.py
-    services/           # auth.py, project.py, permissions.py
-    api/                # Routers: auth.py, projects.py, health.py
+    models/             # user.py, project.py, page.py
+    schemas/            # Request/response models: auth, user, project, page, health
+    repositories/       # Database access only: user.py, project.py, page.py
+    services/           # auth.py, project.py, page.py, permissions.py
+    api/                # Routers: auth.py, projects.py, pages.py, health.py
     storage/            # base.py (Protocol), s3.py, memory.py
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
@@ -158,5 +159,10 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `PUT` | `/api/v1/projects/{project_id}` | Update name and description | member |
 | `DELETE` | `/api/v1/projects/{project_id}` | Delete the project | owner |
 | `POST` | `/api/v1/projects/{project_id}/members` | Add a member by login | owner |
+| `POST` | `/api/v1/projects/{project_id}/pages` | Create a page (`title`, optional `parent_id`) | member |
+| `GET` | `/api/v1/projects/{project_id}/pages` | Flat list of pages without content, ordered by parent and position | member |
+| `GET` | `/api/v1/pages/{page_id}` | Page with `content_md` and `revision` | member |
+| `PATCH` | `/api/v1/pages/{page_id}` | Edit `title` / `content_md` with `base_revision`; `409` on a stale revision | member |
 
-Errors use the standard FastAPI format: `{"detail": "..."}`.
+Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
+`current_revision`, so the client can reload the page and retry.

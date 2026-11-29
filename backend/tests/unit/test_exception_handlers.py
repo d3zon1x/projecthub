@@ -8,6 +8,7 @@ from app.core.exceptions import (
     DomainError,
     NotFoundError,
     PermissionDeniedError,
+    StaleRevisionError,
     ValidationError,
 )
 from app.main import create_app
@@ -23,6 +24,7 @@ from app.storage.base import StorageObjectNotFoundError
         (NotFoundError("Missing"), 404),
         (StorageObjectNotFoundError("Object not found in storage"), 404),
         (ConflictError("Already exists"), 409),
+        (StaleRevisionError(current_revision=5), 409),
     ],
 )
 def test_domain_errors_are_mapped_to_http_responses(
@@ -39,7 +41,7 @@ def test_domain_errors_are_mapped_to_http_responses(
     response = TestClient(app).get("/_test/error")
 
     assert response.status_code == expected_status
-    assert response.json() == {"detail": str(error)}
+    assert response.json() == {"detail": error.detail, **error.extra}
 
 
 def test_openapi_documents_error_responses(settings: Settings) -> None:

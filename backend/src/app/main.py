@@ -1,11 +1,13 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import cast
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.pages import router as pages_router
 from app.api.projects import router as projects_router
 from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
@@ -42,7 +44,8 @@ def create_storage(settings: Settings) -> StorageBackend:
 
 def _domain_error_handler(status_code: int) -> ExceptionHandler:
     async def handle(_: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+        error = cast(DomainError, exc)  # registered only for DomainError subclasses
+        return JSONResponse(status_code=status_code, content={"detail": error.detail, **error.extra})
 
     return handle
 
@@ -57,6 +60,7 @@ def _build_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_V1_PREFIX)
     api_router.include_router(auth_router)
     api_router.include_router(projects_router)
+    api_router.include_router(pages_router)
     return api_router
 
 
