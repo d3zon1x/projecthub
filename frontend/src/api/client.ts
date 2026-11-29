@@ -88,6 +88,12 @@ export const http = {
     return (await response.json()) as T;
   },
 
+  /** Download a file (attachments, exports) with the bearer token. */
+  async blob(path: string, options: RequestOptions = {}): Promise<Blob> {
+    const response = await send(path, options);
+    return response.blob();
+  },
+
   /** Send a request whose response has no body (`204 No Content`). */
   async empty(path: string, options: RequestOptions = {}): Promise<void> {
     await send(path, options);

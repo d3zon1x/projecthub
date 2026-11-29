@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { errorMessage, isApiError } from '@/api/ApiError';
 import { http } from '@/api/client';
@@ -15,11 +15,15 @@ export function usePages(projectId: number) {
   });
 }
 
-export function usePage(pageId: number) {
-  return useQuery({
+export function pageQuery(pageId: number) {
+  return queryOptions({
     queryKey: queryKeys.page(pageId),
     queryFn: ({ signal }) => http.json<Page>(`/pages/${pageId}`, { signal }),
   });
+}
+
+export function usePage(pageId: number) {
+  return useQuery(pageQuery(pageId));
 }
 
 function summaryOf(page: Page): PageSummary {

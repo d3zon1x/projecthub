@@ -12,6 +12,11 @@ globalThis.ResizeObserver = class {
   unobserve = noop;
   disconnect = noop;
 };
+// CodeMirror measures text with Range rectangles, which jsdom does not implement.
+Object.assign(Range.prototype, {
+  getClientRects: () => [],
+  getBoundingClientRect: () => new DOMRect(),
+});
 Object.assign(Element.prototype, {
   hasPointerCapture: () => false,
   releasePointerCapture: noop,

@@ -1,0 +1,59 @@
+import { render, screen } from '@testing-library/react';
+
+import { MarkdownPreview } from './MarkdownPreview';
+
+function renderMarkdown(content: string) {
+  return render(<MarkdownPreview content={content} />).container;
+}
+
+describe('MarkdownPreview', () => {
+  it('renders GitHub-flavoured Markdown', () => {
+    const container = renderMarkdown(
+      '# Title\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n\n~~old~~',
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Title' })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    expect(container.querySelector('del')).toHaveTextContent('old');
+  });
+
+  it('highlights fenced code with a language', () => {
+    const container = renderMarkdown('```python\ndef main():\n    return 1\n```');
+
+    expect(container.querySelector('code.language-python .hljs-keyword')).toHaveTextContent('def');
+  });
+
+  it('drops raw HTML instead of rendering it', () => {
+    const container = renderMarkdown(
+      'Hi <script>alert(1)</script><img src=x onerror="alert(1)"><b onclick="x()">bold</b>',
+    );
+
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('[onerror], [onclick]')).toBeNull();
+    expect(container.querySelector('b')).toBeNull();
+  });
+
+  it('removes dangerous link and image URLs', () => {
+    renderMarkdown('[click](javascript:alert(1)) ![x](javascript:alert(2))');
+
+    const link = screen.getByText('click');
+    expect(link.getAttribute('href') ?? '').not.toMatch(/javascript/i);
+    expect(document.querySelector('img[src^="javascript"]')).toBeNull();
+  });
+
+  it('opens external links in a new tab without leaking the opener', () => {
+    renderMarkdown('[docs](https://example.com)');
+
+    expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute(
+      'rel',
+      'noopener noreferrer nofollow',
+    );
+  });
+
+  it('loads attachment images through the authenticated client', () => {
+    renderMarkdown('![diagram](/api/v1/attachments/3)');
+
+    expect(screen.getByRole('img', { name: 'Loading diagram' })).toBeInTheDocument();
+  });
+});

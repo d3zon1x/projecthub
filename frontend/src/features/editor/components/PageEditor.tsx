@@ -1,0 +1,259 @@
+import { hashKey, useQueryClient } from '@tanstack/react-query';
+import { clsx } from 'clsx';
+import { Columns2, Eye, FileCode } from 'lucide-react';
+import {
+  useDeferredValue,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
+
+import { errorMessage } from '@/api/ApiError';
+import type { Page } from '@/api/types';
+import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
+import { toast } from '@/components/toastStore';
+import { MemberAvatars } from '@/features/members/components/MemberAvatars';
+import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
+import { pageQuery } from '@/features/pages/hooks/usePages';
+import { isModKey, isShortcutBlocked } from '@/lib/dom';
+
+import { useAutosave } from '../hooks/useAutosave';
+import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
+import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
+import { ConflictDialog } from './ConflictDialog';
+import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
+import { MarkdownPreview } from './MarkdownPreview';
+import { SaveStatus } from './SaveStatus';
+import { StatusBar } from './StatusBar';
+import { TitleInput } from './TitleInput';
+
+const VIEW_MODES: readonly SegmentOption<ViewMode>[] = [
+  { value: 'source', label: 'Source', icon: FileCode },
+  { value: 'split', label: 'Split', icon: Columns2 },
+  { value: 'preview', label: 'Preview', icon: Eye },
+];
+
+interface PageEditorProps {
+  page: Page;
+  /** A page that was just created opens for editing with its title selected. */
+  isNew: boolean;
+}
+
+export function PageEditor({ page, isNew }: PageEditorProps) {
+  const queryClient = useQueryClient();
+  const { controller, state } = useAutosave(page);
+  const editorRef = useRef<EditorHandle>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const syncingPreview = useRef(false);
+  const focusEditorAfterRender = useRef(false);
+  const [mode, setMode] = useState<ViewMode>(() => (isNew ? readEditMode() : 'preview'));
+  const [title, setTitle] = useState(page.title);
+  const [content, setContent] = useState(page.content_md);
+  const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
+  const [reloading, setReloading] = useState(false);
+  const previewContent = useDeferredValue(content);
+
+  const showServerVersion = (latest: Page) => {
+    controller.reset(
+      { title: latest.title, content: latest.content_md },
+      latest.revision,
+      Date.parse(latest.updated_at),
+    );
+    setTitle(latest.title);
+    setContent(latest.content_md);
+    editorRef.current?.setValue(latest.content_md);
+  };
+
+  // Adopt newer versions that reach the cache from elsewhere (a rename in the tree, a restored
+  // version) while there is nothing unsaved; with unsaved edits the next save reports a conflict.
+  const adoptServerVersion = useEffectEvent(showServerVersion);
+  useEffect(() => {
+    const { queryKey } = pageQuery(page.id);
+    const pageHash = hashKey(queryKey);
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.query.queryHash !== pageHash) return;
+      const latest = queryClient.getQueryData(queryKey);
+      if (latest && latest.revision > controller.getState().revision && controller.isIdle()) {
+        adoptServerVersion(latest);
+      }
+    });
+  }, [queryClient, controller, page.id]);
+
+  const changeMode = (next: ViewMode) => {
+    setMode(next);
+    if (next !== 'preview') rememberEditMode(next);
+  };
+
+  const startEditing = () => {
+    focusEditorAfterRender.current = true;
+    changeMode(readEditMode());
+  };
+
+  useEffect(() => {
+    if (focusEditorAfterRender.current && mode !== 'preview') {
+      focusEditorAfterRender.current = false;
+      editorRef.current?.focus();
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isModKey(event) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        controller.flush();
+        return;
+      }
+      const plainE = event.key.toLowerCase() === 'e' && !isModKey(event) && !event.altKey;
+      if (plainE && mode === 'preview' && !isShortcutBlocked(event.target)) {
+        event.preventDefault();
+        focusEditorAfterRender.current = true;
+        setMode(readEditMode());
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [controller, mode]);
+
+  const changeContent = (value: string) => {
+    setContent(value);
+    controller.edit({ title: controller.getDraft().title, content: value });
+  };
+
+  const changeTitle = (value: string) => {
+    setTitle(value);
+    const trimmed = value.trim();
+    if (trimmed) controller.edit({ title: trimmed, content: controller.getDraft().content });
+  };
+
+  const handlePreviewClick = (event: MouseEvent) => {
+    if (mode !== 'preview') return;
+    const target = event.target as Element;
+    if (target.closest('a, button, input')) return;
+    if (window.getSelection()?.toString()) return;
+    startEditing();
+  };
+
+  const syncPreviewTo = (ratio: number) => {
+    const preview = previewRef.current;
+    if (mode !== 'split' || !preview) return;
+    syncingPreview.current = true;
+    preview.scrollTop = scrollTopForRatio(preview, ratio);
+  };
+
+  const handlePreviewScroll = () => {
+    if (syncingPreview.current) {
+      syncingPreview.current = false;
+      return;
+    }
+    if (mode === 'split' && previewRef.current) {
+      editorRef.current?.scrollToRatio(scrollRatio(previewRef.current));
+    }
+  };
+
+  const reloadLatest = async () => {
+    setReloading(true);
+    try {
+      const latest = await queryClient.query({ ...pageQuery(page.id), staleTime: 0 });
+      showServerVersion(latest);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(controller.getDraft().content);
+      toast.success('Your text is copied to the clipboard');
+    } catch {
+      toast.error('Copying failed. Select the text in the editor and copy it by hand.');
+    }
+  };
+
+  const titleInput = (
+    <TitleInput
+      value={title}
+      autoFocus={isNew}
+      onChange={changeTitle}
+      onSubmit={() => {
+        if (mode === 'preview') startEditing();
+        else editorRef.current?.focus();
+      }}
+    />
+  );
+
+  return (
+    <>
+      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border px-4">
+        <div className="min-w-0 flex-1">
+          <Breadcrumb projectId={page.project_id} pageId={page.id} title={title} />
+        </div>
+        <SaveStatus state={state} onRetry={controller.retry.bind(controller)} />
+        <MemberAvatars />
+        <SegmentedControl
+          label="View mode"
+          value={mode}
+          options={VIEW_MODES}
+          onChange={changeMode}
+        />
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <section
+          aria-label="Source"
+          className={clsx(
+            'min-h-0 min-w-0 flex-col bg-sidebar',
+            mode === 'preview' ? 'hidden' : 'flex',
+            mode === 'split' ? 'w-1/2 border-r border-border' : 'flex-1',
+          )}
+        >
+          {mode === 'source' && <div className="px-8 pt-6 pb-2">{titleInput}</div>}
+          <div className="min-h-0 flex-1">
+            <MarkdownEditor
+              ref={editorRef}
+              initialValue={page.content_md}
+              onChange={changeContent}
+              onCursorChange={setCursor}
+              onScroll={syncPreviewTo}
+            />
+          </div>
+        </section>
+
+        {mode !== 'source' && (
+          <section
+            aria-label="Preview"
+            ref={previewRef}
+            onScroll={handlePreviewScroll}
+            onClick={handlePreviewClick}
+            className={clsx(
+              'min-h-0 min-w-0 flex-1 overflow-y-auto',
+              mode === 'preview' && 'cursor-text',
+            )}
+          >
+            <div className="mx-auto max-w-3xl px-10 pt-8 pb-24">
+              <div className="mb-6">{titleInput}</div>
+              <MarkdownPreview content={previewContent} />
+            </div>
+          </section>
+        )}
+      </div>
+
+      <StatusBar state={state} content={content} cursor={cursor} />
+
+      <ConflictDialog
+        open={state.status === 'conflict'}
+        reloading={reloading}
+        onCopy={() => void copyDraft()}
+        onReload={() => void reloadLatest()}
+        onOverwrite={() => {
+          controller.overwrite();
+        }}
+      />
+    </>
+  );
+}

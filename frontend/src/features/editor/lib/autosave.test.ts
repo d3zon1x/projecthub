@@ -1,0 +1,226 @@
+import { ApiError } from '@/api/ApiError';
+
+import { AUTOSAVE_DELAY_MS, AutosaveController, type Draft, type SaveFunction } from './autosave';
+
+interface PendingSave {
+  draft: Draft;
+  revision: number;
+  resolve: (revision: number) => void;
+  reject: (error: unknown) => void;
+}
+
+/** A save function whose requests the test completes by hand. */
+function manualSave() {
+  const calls: PendingSave[] = [];
+  const save: SaveFunction = (draft, revision) =>
+    new Promise((resolve, reject) => {
+      calls.push({ draft, revision, resolve, reject });
+    });
+  return { save, calls };
+}
+
+const initial = { title: 'Notes', content: 'Hello' };
+const draft = (content: string): Draft => ({ title: 'Notes', content });
+
+function create(save: SaveFunction) {
+  return new AutosaveController(save, initial, 3, 0, () => 1_000);
+}
+
+/** Let promise callbacks run. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('AutosaveController', () => {
+  it('debounces edits and saves the latest draft once', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('Hello w'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS - 1);
+    controller.edit(draft('Hello world'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS - 1);
+
+    expect(calls).toHaveLength(0);
+    expect(controller.getState().status).toBe('dirty');
+
+    vi.advanceTimersByTime(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ draft: draft('Hello world'), revision: 3 });
+    expect(controller.getState().status).toBe('saving');
+
+    calls[0]?.resolve(4);
+    await settle();
+
+    expect(controller.getState()).toMatchObject({ status: 'saved', revision: 4, savedAt: 1_000 });
+    expect(controller.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('goes back to saved without a request when the text is restored', () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('changed'));
+    controller.edit(draft('Hello'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2);
+
+    expect(calls).toHaveLength(0);
+    expect(controller.getState().status).toBe('saved');
+  });
+
+  it('never overlaps requests and sends changes made meanwhile with the new revision', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('first'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    controller.edit(draft('second'));
+    controller.edit(draft('third'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 3);
+
+    expect(calls).toHaveLength(1);
+    expect(controller.hasUnsavedChanges()).toBe(true);
+
+    calls[0]?.resolve(4);
+    await settle();
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ draft: draft('third'), revision: 4 });
+
+    calls[1]?.resolve(5);
+    await settle();
+    expect(controller.getState()).toMatchObject({ status: 'saved', revision: 5 });
+  });
+
+  it('waits for the debounce when the request finishes before it', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('first'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    controller.edit(draft('second'));
+    calls[0]?.resolve(4);
+    await settle();
+
+    expect(controller.getState().status).toBe('dirty');
+    expect(calls).toHaveLength(1);
+
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    expect(calls[1]).toMatchObject({ draft: draft('second'), revision: 4 });
+  });
+
+  it('saves at once on flush and queues a flush during a request', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('first'));
+    controller.flush();
+    expect(calls).toHaveLength(1);
+
+    controller.edit(draft('second'));
+    controller.flush();
+    expect(calls).toHaveLength(1);
+
+    calls[0]?.resolve(4);
+    await settle();
+    expect(calls[1]?.draft).toEqual(draft('second'));
+  });
+
+  it('stops on a 409 and overwrites on top of the server revision when asked', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('mine'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    calls[0]?.reject(new ApiError(409, 'Revision conflict', { current_revision: 7 }));
+    await settle();
+
+    expect(controller.getState()).toMatchObject({ status: 'conflict', conflictRevision: 7 });
+
+    controller.edit(draft('mine, edited'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2);
+    expect(calls).toHaveLength(1);
+    expect(controller.getState().status).toBe('conflict');
+
+    controller.overwrite();
+    expect(calls[1]).toMatchObject({ draft: draft('mine, edited'), revision: 7 });
+
+    calls[1]?.resolve(8);
+    await settle();
+    expect(controller.getState()).toMatchObject({
+      status: 'saved',
+      revision: 8,
+      conflictRevision: null,
+    });
+  });
+
+  it('discards local changes when reset to the latest server version', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('mine'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    calls[0]?.reject(new ApiError(409, 'Revision conflict', { current_revision: 7 }));
+    await settle();
+
+    controller.reset(draft('theirs'), 7, 2_000);
+
+    expect(controller.getDraft()).toEqual(draft('theirs'));
+    expect(controller.getState()).toMatchObject({ status: 'saved', revision: 7 });
+    expect(controller.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('reports other failures, keeps the draft and retries on demand', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('offline text'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    calls[0]?.reject(new ApiError(0, 'Cannot reach the server.'));
+    await settle();
+
+    expect(controller.getState()).toMatchObject({ status: 'error', revision: 3 });
+    expect(controller.getState().error?.status).toBe(0);
+    expect(controller.hasUnsavedChanges()).toBe(true);
+
+    controller.retry();
+    expect(calls[1]).toMatchObject({ draft: draft('offline text'), revision: 3 });
+    calls[1]?.resolve(4);
+    await settle();
+    expect(controller.getState()).toMatchObject({ status: 'saved', error: null });
+  });
+
+  it('retries automatically on the next edit after a failure', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('a'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    calls[0]?.reject(new ApiError(500, 'Internal Server Error'));
+    await settle();
+
+    controller.edit(draft('ab'));
+    expect(controller.getState().status).toBe('error');
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+
+    expect(calls[1]?.draft).toEqual(draft('ab'));
+  });
+
+  it('notifies subscribers about state changes', () => {
+    const { save } = manualSave();
+    const controller = create(save);
+    const listener = vi.fn();
+    controller.subscribe(listener);
+
+    controller.edit(draft('changed'));
+
+    expect(listener).toHaveBeenCalled();
+    expect(controller.getState().status).toBe('dirty');
+  });
+});

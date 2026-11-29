@@ -28,5 +28,8 @@
   --ph-accent-soft: color-mix(in srgb, var(--ph-accent) 16%, transparent);
   --ph-danger-soft: color-mix(in srgb, var(--ph-danger) 14%, transparent);
   --ph-overlay: color-mix(in srgb, #000 55%, transparent);
+  --ph-font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
+  --ph-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+
   --ph-shadow-float: 0 8px 24px color-mix(in srgb, #000 40%, transparent);
 }

@@ -5,6 +5,7 @@
 @import '@fontsource/geist-mono/400.css';
 @import '@fontsource/geist-mono/500.css';
 @import './tokens.css';
+@import './prose.css';
 
 @theme inline {
   --color-*: initial;
@@ -30,8 +31,8 @@
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-sans: var(--ph-font-sans);
+  --font-mono: var(--ph-font-mono);
 
   --text-*: initial;
   --text-xs: 12px;
@@ -68,24 +69,24 @@
   }
 
   body {
-    background-color: var(--color-bg);
-    color: var(--color-text);
-    font-family: var(--font-sans);
-    font-size: var(--text-base);
-    line-height: var(--text-base--line-height);
+    background-color: var(--ph-bg);
+    color: var(--ph-text);
+    font-family: var(--ph-font-sans);
+    font-size: 14px;
+    line-height: 20px;
     -webkit-font-smoothing: antialiased;
   }
 
   ::selection {
-    background-color: var(--color-accent-soft);
+    background-color: var(--ph-accent-soft);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--ph-accent);
     outline-offset: 1px;
   }
 
   * {
-    scrollbar-color: var(--color-border-strong) transparent;
+    scrollbar-color: var(--ph-border-strong) transparent;
   }
 }

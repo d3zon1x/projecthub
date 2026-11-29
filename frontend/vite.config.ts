@@ -9,6 +9,10 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  build: {
+    // The editor chunk (CodeMirror and highlight.js grammars) is loaded only when a page opens.
+    chunkSizeWarningLimit: 1000,
+  },
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:8000' },
