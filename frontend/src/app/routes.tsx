@@ -4,6 +4,7 @@ import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { LoginPage } from '@/features/auth/components/LoginPage';
 import { RegisterPage } from '@/features/auth/components/RegisterPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
+import { PageScreen } from '@/features/pages/components/PageScreen';
 import { ProjectHome } from '@/features/projects/components/ProjectHome';
 import { ProjectsPage } from '@/features/projects/components/ProjectsPage';
 
@@ -25,7 +26,10 @@ export const routes: RouteObject[] = [
       {
         path: '/projects/:projectId',
         element: <WorkspaceLayout />,
-        children: [{ index: true, element: <ProjectHome /> }],
+        children: [
+          { index: true, element: <ProjectHome /> },
+          { path: 'pages/:pageId', element: <PageScreen /> },
+        ],
       },
     ],
   },

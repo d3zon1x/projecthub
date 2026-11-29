@@ -12,3 +12,10 @@ export type ProjectRole = Schemas['ProjectRole'];
 export type ProjectUpsertRequest = Schemas['ProjectUpsertRequest'];
 export type Member = Schemas['MemberResponse'];
 export type AddMemberRequest = Schemas['AddMemberRequest'];
+
+export type PageSummary = Schemas['PageSummaryResponse'];
+export type Page = Schemas['PageResponse'];
+export type TrashedPage = Schemas['TrashedPageResponse'];
+export type PageCreateRequest = Schemas['PageCreateRequest'];
+export type PageUpdateRequest = Schemas['PageUpdateRequest'];
+export type PageMoveRequest = Schemas['PageMoveRequest'];

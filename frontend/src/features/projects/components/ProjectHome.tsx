@@ -1,17 +1,46 @@
-import { FileText } from 'lucide-react';
+import { FilePlus, FileText } from 'lucide-react';
+import { useNavigate } from 'react-router';
 
+import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
+import { useCreatePage, usePages } from '@/features/pages/hooks/usePages';
+import { pagePath } from '@/lib/paths';
 
 import { useCurrentProject } from '../hooks/useCurrentProject';
 
 export function ProjectHome() {
   const project = useCurrentProject();
+  const pages = usePages(project.id);
+  const createPage = useCreatePage(project.id);
+  const navigate = useNavigate();
+  const hasPages = pages.isSuccess && pages.data.length > 0;
+
   return (
-    <main className="px-8 py-10">
+    <main className="px-10 py-10">
       <EmptyState
-        icon={FileText}
-        title={project.name}
-        description={project.description || 'Pages of this project will appear in the sidebar.'}
+        icon={hasPages ? FileText : FilePlus}
+        title={hasPages ? 'Select a page' : 'No pages yet'}
+        description={
+          hasPages
+            ? 'Open a page from the sidebar, or start a new one.'
+            : 'Write the first page of this project in Markdown.'
+        }
+        action={
+          <Button
+            variant="primary"
+            size="sm"
+            loading={createPage.isPending}
+            onClick={() => {
+              createPage.mutate(null, {
+                onSuccess: (page) => {
+                  void navigate(pagePath(project.id, page.id), { state: { focusTitle: true } });
+                },
+              });
+            }}
+          >
+            New page
+          </Button>
+        }
       />
     </main>
   );

@@ -3,4 +3,7 @@ export const queryKeys = {
   projects: ['projects'] as const,
   project: (projectId: number) => ['projects', projectId] as const,
   members: (projectId: number) => ['projects', projectId, 'members'] as const,
+  pages: (projectId: number) => ['projects', projectId, 'pages'] as const,
+  trash: (projectId: number) => ['projects', projectId, 'trash'] as const,
+  page: (pageId: number) => ['pages', pageId] as const,
 };

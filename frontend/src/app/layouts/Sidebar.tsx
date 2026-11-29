@@ -1,4 +1,5 @@
 import { MembersButton } from '@/features/members/components/MembersButton';
+import { PagesSection } from '@/features/pages/components/PagesSection';
 import { ProjectSwitcher } from '@/features/projects/components/ProjectSwitcher';
 
 export function Sidebar() {
@@ -10,7 +11,7 @@ export function Sidebar() {
       <div className="p-2">
         <ProjectSwitcher />
       </div>
-      <div className="min-h-0 flex-1" />
+      <PagesSection />
       <div className="border-t border-border p-2">
         <MembersButton />
       </div>
