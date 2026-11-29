@@ -1,0 +1,95 @@
+import { ApiError, detailText } from './ApiError';
+import { authStorage } from './authStorage';
+import { waitForSignIn } from './session';
+
+export const API_PREFIX = '/api/v1';
+
+type QueryValue = string | number | boolean | null | undefined;
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** A plain object is sent as JSON; `FormData` is sent as multipart. */
+  body?: unknown;
+  query?: Record<string, QueryValue>;
+  signal?: AbortSignal;
+  /** `false` for the auth endpoints, where `401` means wrong credentials rather than an expired session. */
+  auth?: boolean;
+}
+
+export function apiUrl(path: string, query?: Record<string, QueryValue>): string {
+  const params = new URLSearchParams();
+  Object.entries(query ?? {}).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) params.set(key, String(value));
+  });
+  const search = params.toString();
+  return `${API_PREFIX}${path}${search ? `?${search}` : ''}`;
+}
+
+function buildInit(options: RequestOptions, token: string | null): RequestInit {
+  const headers = new Headers({ Accept: 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  let body: BodyInit | undefined;
+  if (options.body instanceof FormData) {
+    body = options.body;
+  } else if (options.body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(options.body);
+  }
+  return { method: options.method ?? 'GET', headers, body, signal: options.signal ?? null };
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const fallback = response.statusText || `Request failed with status ${response.status}`;
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null) {
+      const record = body as Record<string, unknown>;
+      return new ApiError(response.status, detailText(record.detail, fallback), record);
+    }
+  } catch {
+    // The body was not JSON; the status text is the best description we have.
+  }
+  return new ApiError(response.status, fallback);
+}
+
+/**
+ * Send a request and return the successful response.
+ *
+ * Errors become `ApiError`. A `401` on an authenticated request waits until the user signs in again
+ * and then repeats the request with the new token, so callers never lose their state.
+ */
+export async function send(path: string, options: RequestOptions = {}): Promise<Response> {
+  const authenticated = options.auth ?? true;
+
+  for (;;) {
+    const token = authenticated ? authStorage.getToken() : null;
+    let response: Response;
+    try {
+      response = await fetch(apiUrl(path, options.query), buildInit(options, token));
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
+    }
+
+    if (response.status === 401 && authenticated) {
+      if (authStorage.getToken() === token) await waitForSignIn();
+      continue;
+    }
+    if (!response.ok) throw await toApiError(response);
+    return response;
+  }
+}
+
+export const http = {
+  /** Send a request and parse its JSON response. */
+  async json<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const response = await send(path, options);
+    return (await response.json()) as T;
+  },
+
+  /** Send a request whose response has no body (`204 No Content`). */
+  async empty(path: string, options: RequestOptions = {}): Promise<void> {
+    await send(path, options);
+  },
+};

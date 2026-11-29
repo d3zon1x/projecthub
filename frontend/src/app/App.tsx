@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 
 import { AppProviders } from './AppProviders';
 import { createQueryClient } from './queryClient';
-import { router } from './router';
+import { routes } from './routes';
 
 export function App() {
   const [queryClient] = useState(createQueryClient);
+  const [router] = useState(() => createBrowserRouter(routes));
   return (
     <AppProviders queryClient={queryClient}>
       <RouterProvider router={router} />
