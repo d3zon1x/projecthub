@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     storage_backend: Literal["s3", "memory"] = Field(default="s3")
     s3_bucket: str = Field(default="projecthub-attachments", min_length=1)
     s3_region: str = Field(default="us-east-1", min_length=1)
-    s3_endpoint_url: str | None = Field(default="http://localhost:4566")
+    s3_endpoint_url: str | None = Field(default=None, description="Custom S3 endpoint; unset for AWS S3")
     aws_access_key_id: str | None = Field(default="test")
     aws_secret_access_key: str | None = Field(default="test")
 

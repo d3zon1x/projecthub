@@ -6,9 +6,11 @@ from botocore.exceptions import ClientError
 from app.core.config import Settings
 from app.storage.base import StorageObjectNotFoundError
 
+MISSING_BUCKET_ERROR_CODES = frozenset({"404", "NoSuchBucket"})
+
 
 class S3Storage:
-    """S3-backed storage. In development it talks to LocalStack and creates the bucket on first use."""
+    """S3-compatible storage (AWS, LocalStack, MinIO, ...). In development it creates the bucket on first use."""
 
     def __init__(self, settings: Settings) -> None:
         self._bucket = settings.s3_bucket
@@ -18,7 +20,7 @@ class S3Storage:
         client_kwargs: dict[str, Any] = {
             "region_name": settings.s3_region,
         }
-        if not self._is_prod and settings.s3_endpoint_url:
+        if settings.s3_endpoint_url:
             client_kwargs["endpoint_url"] = settings.s3_endpoint_url
 
         if (
@@ -37,7 +39,9 @@ class S3Storage:
             return
         try:
             self._client.head_bucket(Bucket=self._bucket)
-        except ClientError:
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") not in MISSING_BUCKET_ERROR_CODES:
+                raise
             if self._region == "us-east-1":
                 self._client.create_bucket(Bucket=self._bucket)
             else:
