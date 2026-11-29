@@ -22,3 +22,5 @@ export type PageMoveRequest = Schemas['PageMoveRequest'];
 
 export type PageVersionSummary = Schemas['PageVersionSummaryResponse'];
 export type PageVersion = Schemas['PageVersionResponse'];
+
+export type PageSearchResult = Schemas['PageSearchResultResponse'];

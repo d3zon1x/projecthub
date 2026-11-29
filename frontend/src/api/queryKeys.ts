@@ -5,6 +5,7 @@ export const queryKeys = {
   members: (projectId: number) => ['projects', projectId, 'members'] as const,
   pages: (projectId: number) => ['projects', projectId, 'pages'] as const,
   trash: (projectId: number) => ['projects', projectId, 'trash'] as const,
+  search: (projectId: number, query: string) => ['projects', projectId, 'search', query] as const,
   page: (pageId: number) => ['pages', pageId] as const,
   versions: (pageId: number) => ['pages', pageId, 'versions'] as const,
   version: (pageId: number, versionId: number) => ['pages', pageId, 'versions', versionId] as const,
