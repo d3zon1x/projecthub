@@ -128,6 +128,7 @@ S3 runs locally on the `localstack/localstack-pro` image, which needs an auth to
 make install     # create .venv and install dependencies
 make dev         # start PostgreSQL and LocalStack in Docker
 make migrate     # apply migrations
+make seed        # optional: demo users "demo" and "alex" (password "demo-password") with a shared project
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -146,6 +147,7 @@ The API is served at `http://localhost:8000`, with interactive docs at `http://l
 make lint      # ruff + mypy --strict
 make format    # auto-fix and format
 make test      # pytest (integration tests need PostgreSQL running)
+make openapi   # export the OpenAPI schema to frontend/openapi.json
 ```
 
 ## API

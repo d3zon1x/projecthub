@@ -1,4 +1,4 @@
-.PHONY: help install sync up down test lint format typecheck migrate dev local lock
+.PHONY: help install sync up down test lint format typecheck migrate seed openapi dev local lock
 
 # Prefer uv from PATH; fall back to ~/.local/bin (default install location)
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
@@ -12,6 +12,8 @@ help:
 	@echo "  make down             Stop Docker Compose stack"
 	@echo "  make dev / local      DB + LocalStack in Docker; run the API on the host"
 	@echo "  make migrate          Apply Alembic migrations (alembic upgrade head)"
+	@echo "  make seed             Insert demo users, a shared project and pages (safe to rerun)"
+	@echo "  make openapi          Export the OpenAPI schema to ../frontend/openapi.json"
 	@echo "  make lint             ruff check + format --check + mypy --strict"
 	@echo "  make format           Auto-fix and format with ruff"
 	@echo "  make typecheck        mypy --strict only"
@@ -46,6 +48,12 @@ test:
 
 migrate:
 	$(UV) run alembic upgrade head
+
+seed:
+	$(UV) run python -m app.commands.seed
+
+openapi:
+	$(UV) run python -m app.commands.export_openapi ../frontend/openapi.json
 
 # DB + LocalStack in Docker
 dev:
