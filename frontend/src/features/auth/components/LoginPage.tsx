@@ -1,5 +1,5 @@
 import { useRef, useState, type SubmitEvent } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import { errorMessage } from '@/api/ApiError';
 import { Button } from '@/components/Button';
@@ -16,12 +16,15 @@ import {
   type FormErrors,
   type SignInValues,
 } from '../lib/validation';
+import { googleErrorMessage, redirectTarget } from '../lib/redirect';
 import { AuthLayout } from './AuthLayout';
+import { GoogleButton } from './GoogleButton';
 import { PasswordInput } from './PasswordInput';
 
 export function LoginPage() {
   useDocumentTitle('Sign in');
   const location = useLocation();
+  const googleError = googleErrorMessage(useSearchParams()[0].get('google_error'));
   const signIn = useSignIn();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<SignInValues>({ login: '', password: '' });
@@ -53,6 +56,12 @@ export function LoginPage() {
         </>
       }
     >
+      {googleError && (
+        <div className="mb-5">
+          <InlineError message={googleError} />
+        </div>
+      )}
+      <GoogleButton target={redirectTarget(location.state)} />
       <form ref={form} noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Input
           label="Login or email"

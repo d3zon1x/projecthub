@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 
 import { CheckEmailPage } from '@/features/auth/components/CheckEmailPage';
 import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
+import { GoogleCompletePage } from '@/features/auth/components/GoogleCompletePage';
 import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { LoginPage } from '@/features/auth/components/LoginPage';
 import { RegisterPage } from '@/features/auth/components/RegisterPage';
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/check-email', element: <CheckEmailPage /> },
       { path: '/invite', element: <InvitationPage /> },
+      { path: '/auth/google/complete', element: <GoogleCompletePage /> },
       {
         element: <RequireAuth />,
         children: [

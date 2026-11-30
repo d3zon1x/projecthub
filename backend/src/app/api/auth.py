@@ -69,6 +69,7 @@ def _me(user: User) -> MeResponse:
         login=user.login,
         email=user.email,
         email_verified=user.email_verified_at is not None,
+        has_password=user.password_hash is not None,
     )
 
 

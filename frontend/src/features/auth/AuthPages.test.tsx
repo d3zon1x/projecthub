@@ -39,7 +39,14 @@ const routes = [
 const token = fakeToken();
 
 function me(overrides: Partial<Me> = {}): Me {
-  return { id: 1, login: 'alice', email: 'alice@example.com', email_verified: true, ...overrides };
+  return {
+    id: 1,
+    login: 'alice',
+    email: 'alice@example.com',
+    email_verified: true,
+    has_password: true,
+    ...overrides,
+  };
 }
 
 beforeEach(() => {

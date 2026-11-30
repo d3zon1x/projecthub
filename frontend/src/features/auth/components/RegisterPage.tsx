@@ -22,7 +22,9 @@ import {
   type FormErrors,
   type RegistrationValues,
 } from '../lib/validation';
+import { redirectTarget } from '../lib/redirect';
 import { AuthLayout } from './AuthLayout';
+import { GoogleButton } from './GoogleButton';
 import { PasswordChecklist } from './PasswordChecklist';
 import { PasswordInput } from './PasswordInput';
 
@@ -133,6 +135,7 @@ export function RegisterPage() {
         </>
       }
     >
+      {!invitedEmail && <GoogleButton target={redirectTarget(location.state)} />}
       <form ref={form} noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Input
           label="Login"

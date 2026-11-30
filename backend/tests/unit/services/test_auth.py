@@ -189,3 +189,13 @@ def test_change_email_needs_the_current_password(service: AuthService, users: Ma
         service.change_email(_user(), email="new@example.com", password="WrongPassword123!")
 
     users.change_email.assert_not_called()
+
+
+def test_change_email_without_a_password_is_refused_for_accounts_that_have_one(
+    service: AuthService,
+    users: MagicMock,
+) -> None:
+    with pytest.raises(ValidationError, match="password is not correct"):
+        service.change_email(_user(), email="new@example.com", password=None)
+
+    users.change_email.assert_not_called()

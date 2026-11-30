@@ -120,3 +120,36 @@ describe('session expiry', () => {
     expect(authStorage.getToken()).toBeNull();
   });
 });
+
+describe('session expiry of an account created with Google', () => {
+  it('offers to continue with Google instead of asking for a password', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      route('GET', '/api/v1/auth/me', () =>
+        jsonResponse(200, {
+          id: 1,
+          login: 'alice',
+          email: 'alice@example.com',
+          email_verified: true,
+          has_password: false,
+        }),
+      ),
+      route('GET', '/api/v1/features', () => jsonResponse(200, { ai: false, google: true })),
+      route('PUT', '/api/v1/notes/1', () => jsonResponse(401, { detail: 'Token expired' })),
+    );
+    signInAs('alice', expiredToken);
+    renderApp(routes);
+    await screen.findByLabelText('Draft');
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Email address' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Session expired, sign in again' });
+    expect(
+      await within(dialog).findByRole('link', { name: 'Continue with Google' }),
+    ).toHaveAttribute('href', '/api/v1/auth/google/start?redirect=%2F');
+    expect(within(dialog).queryByLabelText('Password')).not.toBeInTheDocument();
+  });
+});

@@ -43,7 +43,12 @@ export function EmailBanner() {
           {email ? 'Change address' : 'Add email address'}
         </Button>
       </div>
-      <ChangeEmailDialog open={dialogOpen} onOpenChange={setDialogOpen} hasEmail={email !== null} />
+      <ChangeEmailDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        hasEmail={email !== null}
+        hasPassword={me.data.has_password}
+      />
     </div>
   );
 }

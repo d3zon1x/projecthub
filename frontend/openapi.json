@@ -509,6 +509,246 @@
         }
       }
     },
+    "/api/v1/auth/google/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start Google Sign In",
+        "description": "Send the browser to Google; state, nonce and the PKCE verifier wait in a signed cookie.",
+        "operationId": "start_google_sign_in_api_v1_auth_google_start_get",
+        "parameters": [
+          {
+            "name": "redirect",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Page to continue at afterwards",
+              "title": "Redirect"
+            },
+            "description": "Page to continue at afterwards"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Finish Google Sign In",
+        "description": "Google sends the browser here. It continues to the web app with a one-time code, or to the sign-in\npage with a short reason (details stay in the log).",
+        "operationId": "finish_google_sign_in_api_v1_auth_google_callback_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          },
+          {
+            "name": "projecthub_google_state",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Projecthub Google State"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/exchange": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Exchange Login Code",
+        "description": "Trade the one-time code for an access token. It works once, for a minute, in the same browser.",
+        "operationId": "exchange_login_code_api_v1_auth_google_exchange_post",
+        "parameters": [
+          {
+            "name": "projecthub_google_browser",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Projecthub Google Browser"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/features": {
       "get": {
         "tags": [
@@ -4221,17 +4461,23 @@
             "title": "Email"
           },
           "password": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Password",
-            "description": "The current password"
+            "description": "The current password; accounts created with Google have none and leave it out"
           }
         },
         "type": "object",
         "required": [
-          "email",
-          "password"
+          "email"
         ],
         "title": "ChangeEmailRequest"
       },
@@ -4394,11 +4640,17 @@
             "type": "boolean",
             "title": "Ai",
             "description": "The AI writing assistant is configured"
+          },
+          "google": {
+            "type": "boolean",
+            "title": "Google",
+            "description": "Sign-in with Google is configured"
           }
         },
         "type": "object",
         "required": [
-          "ai"
+          "ai",
+          "google"
         ],
         "title": "FeaturesResponse"
       },
@@ -4492,6 +4744,42 @@
           "options"
         ],
         "title": "FormatRequest"
+      },
+      "GoogleSignInResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          },
+          "login": {
+            "type": "string",
+            "title": "Login",
+            "description": "The account's login, also when signing in with the email address"
+          },
+          "redirect": {
+            "type": "string",
+            "title": "Redirect",
+            "description": "The page inside the web app to continue at"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expires_in",
+          "login",
+          "redirect"
+        ],
+        "title": "GoogleSignInResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -4660,6 +4948,22 @@
         ],
         "title": "InviteResultResponse"
       },
+      "LoginCodeRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Code",
+            "description": "The one-time code from the sign-in redirect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "LoginCodeRequest"
+      },
       "LoginRequest": {
         "properties": {
           "login": {
@@ -4708,6 +5012,11 @@
           "email_verified": {
             "type": "boolean",
             "title": "Email Verified"
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password",
+            "description": "False for accounts created with Google until a password is set"
           }
         },
         "type": "object",
@@ -4715,7 +5024,8 @@
           "id",
           "login",
           "email",
-          "email_verified"
+          "email_verified",
+          "has_password"
         ],
         "title": "MeResponse"
       },

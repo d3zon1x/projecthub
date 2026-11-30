@@ -105,7 +105,3 @@ AiRequest = Annotated[
     RewriteRequest | ChangeToneRequest | TranslateRequest | CustomRequest | FormatRequest,
     Field(discriminator="action"),
 ]
-
-
-class FeaturesResponse(BaseModel):
-    ai: bool = Field(description="The AI writing assistant is configured")

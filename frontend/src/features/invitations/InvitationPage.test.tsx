@@ -33,7 +33,7 @@ const PREVIEW: InvitationPreview = {
 const previewRoute = route('GET', '/api/v1/invitations/tok', () => jsonResponse(200, PREVIEW));
 
 function me(email: string | null): Me {
-  return { id: 5, login: 'guest', email, email_verified: true };
+  return { id: 5, login: 'guest', email, email_verified: true, has_password: true };
 }
 
 beforeEach(() => {

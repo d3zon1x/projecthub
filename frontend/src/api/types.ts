@@ -3,6 +3,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type TokenResponse = Schemas['TokenResponse'];
+export type GoogleSignInResponse = Schemas['GoogleSignInResponse'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 export type UserResponse = Schemas['UserResponse'];

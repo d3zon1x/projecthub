@@ -62,6 +62,7 @@ def test_registration_sends_a_verification_link(
         "login": "alice",
         "email": "alice@example.com",
         "email_verified": False,
+        "has_password": True,
     }
 
 

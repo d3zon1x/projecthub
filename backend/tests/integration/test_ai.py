@@ -215,11 +215,11 @@ def test_failure_after_the_stream_started_is_an_error_event(
 def test_assistant_is_off_without_a_provider(client: TestClient, owner: RegisteredUser, project_id: int) -> None:
     page_id = int(create_page(client, owner, project_id, "Notes")["id"])
 
-    assert client.get("/api/v1/features").json() == {"ai": False}
+    assert client.get("/api/v1/features").json()["ai"] is False
     response = _ai(client, owner, page_id, action="improve", text="x")
     assert response.status_code == 404
     assert response.json() == {"detail": "The AI assistant is not enabled"}
 
 
 def test_features_report_the_assistant(ai_client: TestClient) -> None:
-    assert ai_client.get("/api/v1/features").json() == {"ai": True}
+    assert ai_client.get("/api/v1/features").json()["ai"] is True

@@ -192,6 +192,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start Google Sign In
+         * @description Send the browser to Google; state, nonce and the PKCE verifier wait in a signed cookie.
+         */
+        get: operations["start_google_sign_in_api_v1_auth_google_start_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish Google Sign In
+         * @description Google sends the browser here. It continues to the web app with a one-time code, or to the sign-in
+         *     page with a short reason (details stay in the log).
+         */
+        get: operations["finish_google_sign_in_api_v1_auth_google_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange Login Code
+         * @description Trade the one-time code for an access token. It works once, for a minute, in the same browser.
+         */
+        post: operations["exchange_login_code_api_v1_auth_google_exchange_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/features": {
         parameters: {
             query?: never;
@@ -837,9 +898,9 @@ export interface components {
             email: string;
             /**
              * Password
-             * @description The current password
+             * @description The current password; accounts created with Google have none and leave it out
              */
-            password: string;
+            password?: string | null;
         };
         /** ChangeToneRequest */
         ChangeToneRequest: {
@@ -922,6 +983,11 @@ export interface components {
              * @description The AI writing assistant is configured
              */
             ai: boolean;
+            /**
+             * Google
+             * @description Sign-in with Google is configured
+             */
+            google: boolean;
         };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
@@ -968,6 +1034,29 @@ export interface components {
              */
             text: string;
             options: components["schemas"]["FormatOptions"];
+        };
+        /** GoogleSignInResponse */
+        GoogleSignInResponse: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Login
+             * @description The account's login, also when signing in with the email address
+             */
+            login: string;
+            /**
+             * Redirect
+             * @description The page inside the web app to continue at
+             */
+            redirect: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1044,6 +1133,14 @@ export interface components {
             member?: components["schemas"]["MemberResponse"] | null;
             invitation?: components["schemas"]["InvitationResponse"] | null;
         };
+        /** LoginCodeRequest */
+        LoginCodeRequest: {
+            /**
+             * Code
+             * @description The one-time code from the sign-in redirect
+             */
+            code: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1067,6 +1164,11 @@ export interface components {
             email: string | null;
             /** Email Verified */
             email_verified: boolean;
+            /**
+             * Has Password
+             * @description False for accounts created with Google until a password is set
+             */
+            has_password: boolean;
         };
         /** MemberResponse */
         MemberResponse: {
@@ -1938,6 +2040,140 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_google_sign_in_api_v1_auth_google_start_get: {
+        parameters: {
+            query?: {
+                /** @description Page to continue at afterwards */
+                redirect?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_google_sign_in_api_v1_auth_google_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                projecthub_google_state?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exchange_login_code_api_v1_auth_google_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                projecthub_google_browser?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSignInResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

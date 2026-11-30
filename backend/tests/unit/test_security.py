@@ -51,7 +51,7 @@ def test_decode_access_token_rejects_invalid_token(settings: Settings) -> None:
     [
         lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 2}, settings.jwt_secret, algorithm="HS256"),
         lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 9999999999}, "x" * 40, algorithm="HS256"),
-        lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 9999999999}, None, algorithm="none"),
+        lambda settings: jwt.encode({"sub": "1", "iat": 1, "exp": 9999999999}, "", algorithm="none"),
         lambda settings: jwt.encode({"sub": "1", "iat": 1}, settings.jwt_secret, algorithm="HS256"),
     ],
     ids=["expired", "signed-with-other-secret", "alg-none", "missing-exp"],

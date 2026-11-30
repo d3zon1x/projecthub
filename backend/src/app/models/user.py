@@ -13,13 +13,15 @@ EMAIL_UNIQUE_INDEX = "uq_users_email_lower"
 
 
 class User(Base):
-    """An account. ``email`` is empty only for accounts created before emails were required."""
+    """An account. ``email`` is empty for accounts created before emails were required, and for Google
+    accounts whose address another account already uses."""
 
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     login: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    """Empty for accounts created by signing in with Google, until a password is set (via reset)."""
     email: Mapped[str | None] = mapped_column(String(MAX_EMAIL_LENGTH))
     """Stored lowercased; unique without regard to case."""
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

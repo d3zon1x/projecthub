@@ -82,9 +82,25 @@ class Settings(BaseSettings):
         description="Verification or reset emails one user or address can ask for in 15 minutes",
     )
 
+    google_client_id: str | None = Field(default=None, description="OAuth client id; unset hides Google sign-in")
+    google_client_secret: SecretStr | None = Field(default=None)
+    google_redirect_uri: str | None = Field(
+        default=None,
+        description="Defaults to FRONTEND_BASE_URL + /api/v1/auth/google/callback (the API behind the web app)",
+    )
+
     cors_origins: list[str] = Field(default_factory=list, description="Browser origins allowed to call the API")
 
-    @field_validator("llm_api_key", "llm_model", "smtp_username", "smtp_password", mode="before")
+    @field_validator(
+        "llm_api_key",
+        "llm_model",
+        "smtp_username",
+        "smtp_password",
+        "google_client_id",
+        "google_client_secret",
+        "google_redirect_uri",
+        mode="before",
+    )
     @classmethod
     def empty_means_unset(cls, value: object) -> object:
         """``LLM_API_KEY=`` in an env file means "no key", not an empty key."""
@@ -95,6 +111,17 @@ class Settings(BaseSettings):
         if self.llm_api_key is not None and not self.llm_model:
             raise ValueError("LLM_MODEL must be set when LLM_API_KEY is set")
         return self
+
+    @model_validator(mode="after")
+    def require_google_secret_with_client_id(self) -> Self:
+        if self.google_client_id is not None and self.google_client_secret is None:
+            raise ValueError("GOOGLE_CLIENT_SECRET must be set when GOOGLE_CLIENT_ID is set")
+        return self
+
+    @property
+    def google_callback_url(self) -> str:
+        """The redirect URI sent to Google; it must be registered in the Google Cloud console as is."""
+        return self.google_redirect_uri or f"{self.frontend_base_url.rstrip('/')}/api/v1/auth/google/callback"
 
     @model_validator(mode="after")
     def reject_example_secret_in_production(self) -> Self:

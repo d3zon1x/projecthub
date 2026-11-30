@@ -14,6 +14,10 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Email verification (single-use link, 24 hours, resend limited) and password reset (single-use link, 1 hour,
   the same answer whether the address is known or not); a reset signs out every session. Emails are sent by
   SMTP (Mailpit in development) with plain-text and HTML versions
+- Sign in with Google (optional): OAuth 2.0 Authorization Code flow with PKCE, `state` and `nonce`, the ID
+  token verified against Google's keys. A Google account is linked to an existing account only when Google
+  says its email is verified and it matches a verified account; otherwise a new account without a password
+  is created (it can set one through "Forgot password")
 - Accounts must verify their email before adding members to a project
 - Invitations by email: an address with a verified account joins at once (and is told by email); any other
   address gets a 7-day invitation link to sign up or sign in with it and accept. The owner sees pending
@@ -46,6 +50,8 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   email verified or link expired (with a new link). Fields are checked like the API does, server errors
   appear next to their field, passwords can be shown, Caps Lock is pointed out and the password rules are
   ticked off while typing. Wide screens show a quiet picture of the editor beside the form
+- "Continue with Google" on the sign-in and sign-up pages when the server has a Google client; accounts
+  without a password continue with Google when their session expires
 - A banner asks to verify the email address, or to add one for accounts created before emails were
   required; the members dialog explains why adding members waits for it
 - When the token expires, a dialog asks for the password again over the current screen and the failed
@@ -125,9 +131,10 @@ The backend is organised by layer. A request always flows in one direction:
 - **Permissions are inherited from project membership.** `services/permissions.py`
   (`require_member`, `require_owner`) is the single place where roles are checked.
 - **External services are injected through a `Protocol`.** Services depend on `StorageBackend`, not on
-  boto3, on `EmailSender`, not on an SMTP client, and on `LLMClient`, not on a provider's SDK. Tests and CI
-  use `InMemoryStorage` (`STORAGE_BACKEND=memory`), `InMemoryEmailSender` (`EMAIL_BACKEND=memory`) and a
-  scripted `FakeLLMClient` (`tests/fake_llm.py`).
+  boto3, on `EmailSender`, not on an SMTP client, on `OAuthProvider`, not on Google's endpoints, and on
+  `LLMClient`, not on a provider's SDK. Tests and CI use `InMemoryStorage` (`STORAGE_BACKEND=memory`),
+  `InMemoryEmailSender` (`EMAIL_BACKEND=memory`), `FakeOAuthProvider` (`tests/fake_oauth.py`) and a scripted
+  `FakeLLMClient` (`tests/fake_llm.py`).
 
 ```text
 backend/
@@ -155,6 +162,7 @@ backend/
                         # public_shares, ai, features, health
     storage/            # base.py (Protocol), s3.py, memory.py
     email/              # base.py (EmailSender Protocol), smtp.py, memory.py, mailer.py + templates/ (Jinja2)
+    oauth/              # base.py (OAuthProvider Protocol), google.py (code exchange, ID token verification)
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
   tests/
@@ -204,6 +212,27 @@ and its model in `models/__init__.py`.
 - Request limits for emails are counted in memory per process, like the other rate limits.
 - The reset page uses its token only when the form is sent, so mail scanners that open links do not use it
   up; the verify page confirms on load (once, even with React's double effects in development).
+
+**Sign in with Google.**
+- `/start` creates `state`, `nonce` and a PKCE verifier and keeps them in a signed, HttpOnly, SameSite=Lax
+  cookie (10 minutes, path `/api/v1/auth/google`, its own JWT audience so it is never taken for an access
+  token). `/callback` checks the state, trades the code with the verifier and verifies the ID token: RS256
+  only, Google's published keys (cached by key id), issuer, audience (and `azp`), expiry and nonce.
+- The access token never appears in a URL. The callback redirects to `/auth/google/complete?code=…` with a
+  one-time code (60 seconds, hash stored in `login_codes`), which the web app trades for the token with a
+  POST. The code only works with a second HttpOnly cookie set in the same browser, so a code sent to someone
+  else cannot sign them into the sender's account.
+- Which account signs in: the one linked to the Google account in `oauth_identities` (provider + subject);
+  else, if Google says the email is verified, the account with that verified email (now linked); else a new
+  account without a password. Its login comes from the email (letters, digits, `.`, `_`, `-`; `alice2` and so
+  on when taken). It keeps the Google address, verified if Google says so, unless another account already
+  uses the address; then it has no email and can add one from the banner.
+- Accounts without a password never sign in with a password (the timing-safe check still runs). They can set
+  one with "Forgot password", and adding an email does not ask them for one.
+- Failures (cancelled at Google, expired or forged state, a refused code) return to `/login?google_error=`
+  with a short reason; details go to the log. Every outcome clears the state cookie.
+- With no `GOOGLE_CLIENT_ID` the endpoints answer `404`, `GET /api/v1/features` says `{"google": false}` and the
+  web app hides the button.
 
 **Invitations.**
 - `project_invitations` keeps the lowercased address, the role, the SHA-256 hash of the link's token, who
@@ -373,6 +402,18 @@ make down        # stop the stack
 The web app is served at `http://localhost:8080` (non-root nginx serves the build and proxies `/api`), the API at
 `http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.
 
+### Sign in with Google
+
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), create an OAuth client of
+   type "Web application" (the consent screen needs the scopes `openid`, `email` and `profile`; while it is in
+   "Testing", add your Google account as a test user).
+2. Add these authorized redirect URIs, exactly:
+   - `http://localhost:8080/api/v1/auth/google/callback` (Docker Compose)
+   - `http://localhost:5173/api/v1/auth/google/callback` (API on the host, web app on the Vite dev server)
+3. Put the client id and secret into `backend/.env.dev` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and
+   restart the API. The redirect URI is `FRONTEND_BASE_URL` + `/api/v1/auth/google/callback` unless
+   `GOOGLE_REDIRECT_URI` says otherwise; in production use your HTTPS address.
+
 ### Emails in development
 
 [Mailpit](https://mailpit.axllent.org/) catches every email the app sends (SMTP on port 1025): open
@@ -415,7 +456,10 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/ready` | Readiness check (database) | public |
 | `POST` | `/api/v1/auth/register` | Register a user (`login`, `email`, `password`, `repeat_password`, optional `invitation_token`) and email a verification link | public |
 | `POST` | `/api/v1/auth/login` | Sign in with the login or the email; returns the token and the login | public |
-| `GET` | `/api/v1/auth/me` | The signed-in account: login, email, whether it is verified | authenticated |
+| `GET` | `/api/v1/auth/me` | The signed-in account: login, email, whether it is verified, whether it has a password | authenticated |
+| `GET` | `/api/v1/auth/google/start?redirect=/path` | Redirect to Google (state, nonce and PKCE verifier in a signed cookie) | public |
+| `GET` | `/api/v1/auth/google/callback` | Google's redirect back; continues to the web app with a one-time code, or to `/login?google_error=…` | public |
+| `POST` | `/api/v1/auth/google/exchange` | Trade the one-time code (`code`) for an access token; works once, for 60 s, in the same browser | public |
 | `POST` | `/api/v1/auth/verify-email` | Confirm the email with the token from the link | public |
 | `POST` | `/api/v1/auth/verify-email/resend` | Send a new verification link (3 per 15 minutes) | authenticated |
 | `PUT` | `/api/v1/auth/me/email` | Add or change the email (`email`, current `password`); it needs verifying again | authenticated |

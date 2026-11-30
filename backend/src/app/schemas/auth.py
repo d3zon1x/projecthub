@@ -42,6 +42,15 @@ class MeResponse(BaseModel):
     login: str
     email: str | None = Field(description="Empty for accounts created before emails were required")
     email_verified: bool
+    has_password: bool = Field(description="False for accounts created with Google until a password is set")
+
+
+class LoginCodeRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=128, description="The one-time code from the sign-in redirect")
+
+
+class GoogleSignInResponse(TokenResponse):
+    redirect: str = Field(description="The page inside the web app to continue at")
 
 
 class VerifyEmailRequest(BaseModel):
@@ -50,7 +59,12 @@ class VerifyEmailRequest(BaseModel):
 
 class ChangeEmailRequest(BaseModel):
     email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
-    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH, description="The current password")
+    password: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=PASSWORD_MAX_LENGTH,
+        description="The current password; accounts created with Google have none and leave it out",
+    )
 
 
 class ForgotPasswordRequest(BaseModel):

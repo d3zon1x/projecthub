@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import cast
 
+import httpx
 from fastapi import APIRouter, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,6 +12,7 @@ from app.api.ai import router as ai_router
 from app.api.attachments import router as attachments_router
 from app.api.auth import router as auth_router
 from app.api.features import router as features_router
+from app.api.google import router as google_router
 from app.api.health import router as health_router
 from app.api.invitations import router as invitations_router
 from app.api.markdown import router as markdown_router
@@ -39,6 +41,8 @@ from app.email.memory import InMemoryEmailSender
 from app.email.smtp import SmtpEmailSender
 from app.llm.base import LLMClient
 from app.llm.openai_compatible import OpenAICompatibleClient
+from app.oauth.base import OAuthProvider
+from app.oauth.google import GoogleOAuthProvider
 from app.storage.base import StorageBackend
 from app.storage.memory import InMemoryStorage
 from app.storage.s3 import S3Storage
@@ -111,6 +115,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
 def _build_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_V1_PREFIX)
     api_router.include_router(auth_router)
+    api_router.include_router(google_router)
     api_router.include_router(features_router)
     api_router.include_router(projects_router)
     api_router.include_router(invitations_router)
@@ -124,8 +129,14 @@ def _build_api_router() -> APIRouter:
     return api_router
 
 
-def create_app(settings: Settings | None = None, *, llm_client: LLMClient | None = None) -> FastAPI:
-    """Build the app. ``llm_client`` replaces the provider client (tests); without it, AI needs ``LLM_API_KEY``."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+    oauth_provider: OAuthProvider | None = None,
+) -> FastAPI:
+    """Build the app. ``llm_client`` and ``oauth_provider`` replace the real external services (tests);
+    without them, AI needs ``LLM_API_KEY`` and Google sign-in needs ``GOOGLE_CLIENT_ID``."""
     resolved_settings = settings or get_settings()
 
     @asynccontextmanager
@@ -141,16 +152,27 @@ def create_app(settings: Settings | None = None, *, llm_client: LLMClient | None
                 model=resolved_settings.llm_model,
             )
             app.state.llm_client = provider
+        google_http = None
+        if oauth_provider is None and resolved_settings.google_client_id and resolved_settings.google_client_secret:
+            google_http = httpx.Client(timeout=httpx.Timeout(10.0))
+            app.state.oauth_provider = GoogleOAuthProvider(
+                client_id=resolved_settings.google_client_id,
+                client_secret=resolved_settings.google_client_secret.get_secret_value(),
+                http=google_http,
+            )
         try:
             yield
         finally:
             if provider is not None:
                 await provider.close()
+            if google_http is not None:
+                google_http.close()
             db_manager.close()
 
     app = FastAPI(title=resolved_settings.app_name, version="0.1.0", lifespan=lifespan)
     app.state.settings = resolved_settings
     app.state.llm_client = llm_client
+    app.state.oauth_provider = oauth_provider
     app.state.email_sender = create_email_sender(resolved_settings)
     app.state.account_email_limiter = RateLimiter(
         limit=resolved_settings.account_emails_per_quarter_hour,

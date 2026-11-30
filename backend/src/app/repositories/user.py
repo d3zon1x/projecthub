@@ -45,7 +45,7 @@ class UserRepository:
         self,
         *,
         login: str,
-        password_hash: str,
+        password_hash: str | None,
         email: str | None,
         email_verified_at: datetime | None = None,
     ) -> User | UserConflict:

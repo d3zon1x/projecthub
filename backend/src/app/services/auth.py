@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, ConflictError, ValidationError
 from app.core.security import (
-    DUMMY_PASSWORD_HASH,
     create_access_token,
     generate_token,
     hash_password,
@@ -39,6 +38,11 @@ class AccessToken:
 class SignedIn:
     token: AccessToken
     user: User
+
+
+def sign_in(user: User, settings: Settings) -> SignedIn:
+    token = AccessToken(value=create_access_token(user.id, settings), expires_in=settings.jwt_expiry_seconds)
+    return SignedIn(token=token, user=user)
 
 
 def normalize_email(email: str) -> str:
@@ -112,15 +116,11 @@ class AuthService:
             user = self._users.get_by_email(normalize_email(identifier))
         else:
             user = self._users.get_by_login(identifier)
-        password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
-        if not verify_password(password, password_hash) or user is None:
+        # One password check whether or not the account exists (or has a password), so timing says nothing.
+        password_matches = verify_password(password, user.password_hash if user is not None else None)
+        if user is None or not password_matches:
             raise AuthenticationError("Invalid login or password")
-
-        token = AccessToken(
-            value=create_access_token(user.id, self._settings),
-            expires_in=self._settings.jwt_expiry_seconds,
-        )
-        return SignedIn(token=token, user=user)
+        return sign_in(user, self._settings)
 
     def verify_email(self, *, token: str) -> User:
         record = self._tokens.get_usable(token_hash=hash_token(token), purpose=TokenPurpose.EMAIL_VERIFICATION)
@@ -140,9 +140,10 @@ class AuthService:
         self._send_verification(user)
         self._session.commit()
 
-    def change_email(self, user: User, *, email: str, password: str) -> User:
-        """Set a new address (unverified until its link is opened); the password confirms it is the owner."""
-        if not verify_password(password, user.password_hash):
+    def change_email(self, user: User, *, email: str, password: str | None) -> User:
+        """Set a new address (unverified until its link is opened). The password confirms it is the owner;
+        an account created with Google has none, and its Google sign-in is the proof."""
+        if user.password_hash is not None and (password is None or not verify_password(password, user.password_hash)):
             raise ValidationError("The password is not correct")
         new_email = normalize_email(email)
         if new_email == user.email:

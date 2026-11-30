@@ -21,9 +21,16 @@ interface ChangeEmailDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Accounts from before emails were required add their first address here. */
   hasEmail: boolean;
+  /** Accounts created with Google have no password; their sign-in already proved who they are. */
+  hasPassword: boolean;
 }
 
-export function ChangeEmailDialog({ open, onOpenChange, hasEmail }: ChangeEmailDialogProps) {
+export function ChangeEmailDialog({
+  open,
+  onOpenChange,
+  hasEmail,
+  hasPassword,
+}: ChangeEmailDialogProps) {
   const changeEmail = useChangeEmail();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<EmailValues>({ email: '', password: '' });
@@ -36,12 +43,14 @@ export function ChangeEmailDialog({ open, onOpenChange, hasEmail }: ChangeEmailD
     const nextErrors: FormErrors<EmailValues> = {};
     const emailError = validateEmail(values.email);
     if (emailError) nextErrors.email = emailError;
-    if (!values.password) nextErrors.password = 'Enter your current password.';
+    if (hasPassword && !values.password) nextErrors.password = 'Enter your current password.';
     setErrors(nextErrors);
     setMessage(null);
-    if (emailError || !values.password) return;
+    if (emailError || (hasPassword && !values.password)) return;
     changeEmail.mutate(
-      { email: values.email.trim(), password: values.password },
+      hasPassword
+        ? { email: values.email.trim(), password: values.password }
+        : { email: values.email.trim() },
       {
         onSuccess: (me) => {
           toast.success(`We sent a link to ${me.email ?? values.email}. Open it to confirm.`);
@@ -81,16 +90,18 @@ export function ChangeEmailDialog({ open, onOpenChange, hasEmail }: ChangeEmailD
             setValues({ ...values, email: event.target.value });
           }}
         />
-        <PasswordInput
-          label="Current password"
-          name="password"
-          autoComplete="current-password"
-          value={values.password}
-          error={errors.password}
-          onChange={(event) => {
-            setValues({ ...values, password: event.target.value });
-          }}
-        />
+        {hasPassword && (
+          <PasswordInput
+            label="Current password"
+            name="password"
+            autoComplete="current-password"
+            value={values.password}
+            error={errors.password}
+            onChange={(event) => {
+              setValues({ ...values, password: event.target.value });
+            }}
+          />
+        )}
         <InlineError message={message} />
         <div className="flex justify-end gap-2">
           <Button

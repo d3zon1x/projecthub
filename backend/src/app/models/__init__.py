@@ -6,6 +6,7 @@ and cross-table foreign keys rely on.
 
 from app.models.ai_request import AiRequest
 from app.models.attachment import Attachment
+from app.models.oauth import LoginCode, OAuthIdentity
 from app.models.page import Page
 from app.models.page_version import PageVersion
 from app.models.project import Project, ProjectMember, ProjectRole
@@ -17,6 +18,8 @@ from app.models.user_token import TokenPurpose, UserToken
 __all__ = [
     "AiRequest",
     "Attachment",
+    "LoginCode",
+    "OAuthIdentity",
     "Page",
     "PageVersion",
     "Project",
