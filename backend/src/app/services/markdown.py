@@ -46,10 +46,10 @@ def first_heading(markdown: str) -> str | None:
     return None
 
 
-def export_filename(title: str) -> str:
+def export_filename(title: str, extension: str = MARKDOWN_EXTENSION) -> str:
     """A filename that is safe on common file systems: no path or reserved characters, no edge dots."""
     name = re.sub(r"\s+", " ", _UNSAFE_FILENAME_CHARS.sub("_", title)).strip(" .")
-    return f"{name[:MAX_EXPORT_NAME_LENGTH] or DEFAULT_EXPORT_NAME}{MARKDOWN_EXTENSION}"
+    return f"{name[:MAX_EXPORT_NAME_LENGTH] or DEFAULT_EXPORT_NAME}{extension}"
 
 
 class MarkdownService:

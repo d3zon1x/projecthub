@@ -43,6 +43,7 @@ class Settings(BaseSettings):
 
     version_snapshot_interval_seconds: int = Field(default=600, gt=0)
 
+    pdf_exports_per_minute: int = Field(default=10, gt=0, description="PDF exports one user or client may run a minute")
     public_share_requests_per_minute: int = Field(
         default=120,
         gt=0,

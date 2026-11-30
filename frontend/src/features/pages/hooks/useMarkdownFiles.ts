@@ -21,6 +21,26 @@ export function useExportPage() {
   });
 }
 
+export interface PdfExport {
+  pageId: number;
+  includeSubpages: boolean;
+}
+
+/** Download a page (optionally with its subpages) as a PDF printed by the server. */
+export function useExportPdf() {
+  return useMutation({
+    mutationFn: async ({ pageId, includeSubpages }: PdfExport) => {
+      const { blob, filename } = await http.file(`/pages/${pageId}/export.pdf`, {
+        query: { include_subpages: includeSubpages },
+      });
+      saveBlob(blob, filename ?? 'page.pdf');
+    },
+    onError: (error) => {
+      toast.error(errorMessage(error));
+    },
+  });
+}
+
 /** Create a page from a `.md` file; the title comes from its first `# ` heading or the file name. */
 export function useImportPage(projectId: number) {
   const storePage = useStorePage();

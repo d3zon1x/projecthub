@@ -32,6 +32,10 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Full-text search over page titles and content (PostgreSQL, ranked, with highlighted snippets)
 - Attachments: images, PDF and text files stored in S3 (LocalStack in development). Extension, declared
   content type and the file's bytes must agree; files above `MAX_FILE_SIZE_BYTES` get `413`, other types `415`
+- PDF export (`/pages/{id}/export.pdf`, also through share links): A4, serif body and sans headings,
+  title and date on the first sheet, page title and numbers in the footer, highlighted code, the page's own
+  attachment images; optionally with all subpages, each on a new sheet. Images from other sites are not
+  loaded (no server-side requests), Mermaid diagrams print as code, and at most 100 pages go into one PDF
 - Markdown import and export: a `.md` file becomes a page (title from its first `# ` heading, otherwise
   the file name) and any page can be downloaded as a `.md` file
 - Version history: the state before an edit is saved automatically when another member edits or the last
@@ -505,6 +509,8 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/public/shares/{token}` | The shared page (title, Markdown, `updated_at`) and the tree of shared pages | link |
 | `GET` | `/api/v1/public/shares/{token}/pages/{page_id}` | A subpage, when the link includes subpages | link |
 | `GET` | `/api/v1/public/shares/{token}/attachments/{attachment_id}` | A file attached to one of the shared pages | link |
+| `GET` | `/api/v1/pages/{page_id}/export.pdf?include_subpages=false` | The page (and its subpages) as a PDF; 10 per minute | member |
+| `GET` | `/api/v1/public/shares/{token}/export.pdf?page_id=&include_subpages=` | A shared page as a PDF, without the project name | link |
 | `GET` | `/api/v1/features` | Optional features the server has configured (`{"ai": true}`) | public |
 | `POST` | `/api/v1/pages/{page_id}/ai` | Run an AI action (`action`, `text`, `options`); the answer streams as server-sent events | member |
 

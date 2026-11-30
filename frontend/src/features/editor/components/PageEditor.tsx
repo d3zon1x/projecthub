@@ -1,6 +1,6 @@
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { Columns2, Eye, FileCode, FileDown, History, Paperclip } from 'lucide-react';
+import { Columns2, Eye, FileCode, History, Paperclip } from 'lucide-react';
 import {
   useDeferredValue,
   useEffect,
@@ -23,7 +23,7 @@ import { attachmentMarkdown } from '@/features/attachments/lib/files';
 import { useCurrentUser } from '@/features/auth/hooks/useAuth';
 import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
-import { useExportPage } from '@/features/pages/hooks/useMarkdownFiles';
+import { useExportPage, useExportPdf } from '@/features/pages/hooks/useMarkdownFiles';
 import { pageQuery } from '@/features/pages/hooks/usePages';
 import { useCurrentProject } from '@/features/projects/hooks/useCurrentProject';
 import { ShareButton } from '@/features/shares/components/ShareButton';
@@ -37,6 +37,7 @@ import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
 import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
 import { AccessLostDialog, PageGone } from './AccessLostDialog';
 import { ConflictDialog } from './ConflictDialog';
+import { ExportMenu } from './ExportMenu';
 import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
 import { PageDrawer, type DrawerTab } from './PageDrawer';
@@ -85,6 +86,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
   const uploads = useFileUploads(page.id);
   const exportPage = useExportPage();
+  const exportPdf = useExportPdf();
   const previewContent = useDeferredValue(content);
   const project = useCurrentProject();
   useDocumentTitle(title.trim() || 'Untitled', project.name);
@@ -246,11 +248,11 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     editorRef.current?.insertText(markdown);
   };
 
-  /** The export comes from the server, so local edits are saved first. */
-  const exportMarkdown = async () => {
+  /** Exports come from the server, so local edits are saved first. */
+  const exportAfterSaving = async (start: () => void) => {
     try {
       await controller.whenSaved();
-      exportPage.mutate(page.id);
+      start();
     } catch {
       toast.error('Save your changes before exporting.');
     }
@@ -293,11 +295,18 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
           onChange={changeMode}
         />
         <div className="flex">
-          <IconButton
-            icon={FileDown}
-            label="Export .md"
-            disabled={exportPage.isPending}
-            onClick={() => void exportMarkdown()}
+          <ExportMenu
+            busy={exportPage.isPending || exportPdf.isPending}
+            onMarkdown={() =>
+              void exportAfterSaving(() => {
+                exportPage.mutate(page.id);
+              })
+            }
+            onPdf={(includeSubpages) =>
+              void exportAfterSaving(() => {
+                exportPdf.mutate({ pageId: page.id, includeSubpages });
+              })
+            }
           />
           <IconButton
             icon={Paperclip}

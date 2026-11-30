@@ -18,6 +18,7 @@ from app.api.invitations import router as invitations_router
 from app.api.markdown import router as markdown_router
 from app.api.page_versions import router as page_versions_router
 from app.api.pages import router as pages_router
+from app.api.pdf import router as pdf_router
 from app.api.projects import router as projects_router
 from app.api.public_shares import router as public_shares_router
 from app.api.shares import router as shares_router
@@ -125,6 +126,7 @@ def _build_api_router() -> APIRouter:
     api_router.include_router(attachments_router)
     api_router.include_router(shares_router)
     api_router.include_router(public_shares_router)
+    api_router.include_router(pdf_router)
     api_router.include_router(ai_router)
     return api_router
 
@@ -174,6 +176,7 @@ def create_app(
     app.state.llm_client = llm_client
     app.state.oauth_provider = oauth_provider
     app.state.email_sender = create_email_sender(resolved_settings)
+    app.state.pdf_export_limiter = RateLimiter(limit=resolved_settings.pdf_exports_per_minute, window_seconds=60)
     app.state.account_email_limiter = RateLimiter(
         limit=resolved_settings.account_emails_per_quarter_hour,
         window_seconds=15 * 60,

@@ -25,6 +25,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
+# WeasyPrint (PDF export) needs Pango and HarfBuzz; DejaVu gives the print stylesheet its serif, sans and
+# monospace fonts, Cyrillic included. --no-install-recommends keeps the image small.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system --gid 10001 appgroup \
     && useradd --system --uid 10001 --gid appgroup --create-home --shell /usr/sbin/nologin appuser
 

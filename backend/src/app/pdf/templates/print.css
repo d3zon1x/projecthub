@@ -1,0 +1,150 @@
+/* A4 print layout: a serif body for reading, sans-serif headings, monospace code. */
+
+@page {
+  size: A4;
+  margin: 22mm 20mm 24mm;
+
+  @bottom-left {
+    content: string(page-title);
+    font: 8pt "DejaVu Sans", sans-serif;
+    color: #77756f;
+  }
+
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 8pt "DejaVu Sans", sans-serif;
+    color: #77756f;
+  }
+}
+
+html {
+  font-family: "DejaVu Serif", Georgia, serif;
+  font-size: 10.5pt;
+  line-height: 1.55;
+  color: #1f1f1d;
+}
+
+.page + .page {
+  break-before: page;
+}
+
+.page-title {
+  string-set: page-title content();
+  margin: 0;
+  font-size: 22pt;
+}
+
+.page-meta {
+  margin: 4pt 0 18pt;
+  padding-bottom: 10pt;
+  border-bottom: 0.75pt solid #d8d6d0;
+  font: 9pt "DejaVu Sans", sans-serif;
+  color: #77756f;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: "DejaVu Sans", sans-serif;
+  line-height: 1.25;
+  break-after: avoid;
+}
+
+.content h1 { font-size: 17pt; margin: 18pt 0 8pt; }
+.content h2 { font-size: 14pt; margin: 16pt 0 6pt; }
+.content h3 { font-size: 12pt; margin: 14pt 0 6pt; }
+.content h4, .content h5, .content h6 { font-size: 10.5pt; margin: 12pt 0 4pt; }
+
+p, ul, ol, blockquote, table, pre {
+  margin: 0 0 9pt;
+}
+
+a {
+  color: #8a5a17;
+  text-decoration: none;
+}
+
+code, pre {
+  font-family: "DejaVu Sans Mono", Menlo, monospace;
+}
+
+code {
+  padding: 0.5pt 2.5pt;
+  border-radius: 2pt;
+  background: #f3f2ef;
+  font-size: 0.86em;
+}
+
+/* Long lines wrap instead of running off the page; a block moves to the next page when it fits there. */
+pre {
+  padding: 7pt 9pt;
+  border: 0.75pt solid #e2e1dc;
+  border-radius: 3pt;
+  background: #f6f5f2;
+  font-size: 8.5pt;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr {
+  break-inside: avoid;
+}
+
+th, td {
+  padding: 4pt 6pt;
+  border: 0.75pt solid #d8d6d0;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+th {
+  background: #f3f2ef;
+  font-family: "DejaVu Sans", sans-serif;
+}
+
+img {
+  max-width: 100%;
+  break-inside: avoid;
+}
+
+blockquote {
+  margin-left: 0;
+  padding-left: 10pt;
+  border-left: 2pt solid #d8d6d0;
+  color: #55534e;
+}
+
+hr {
+  border: 0;
+  border-top: 0.75pt solid #d8d6d0;
+}
+
+ul.contains-task-list {
+  padding-left: 0.4em;
+  list-style: none;
+}
+
+.task {
+  font-family: "DejaVu Sans", sans-serif;
+}
+
+.footnotes {
+  font-size: 9pt;
+}

@@ -1,12 +1,15 @@
-import { FileText, LinkIcon } from 'lucide-react';
+import { FileDown, FileText, Files, LinkIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { errorMessage, isApiError } from '@/api/ApiError';
 import type { SharedPage } from '@/api/types';
+import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { Logo } from '@/components/Logo';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/Menu';
+import { buttonStyles } from '@/components/buttonStyles';
 import { Skeleton } from '@/components/Skeleton';
 import { MarkdownPreview } from '@/features/editor/components/MarkdownPreview';
 import { PublicAttachmentUrlContext } from '@/features/editor/lib/publicAttachments';
@@ -15,8 +18,63 @@ import { parseId } from '@/lib/ids';
 import { formatDateTime } from '@/lib/time';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
-import { useSharedPage } from '../hooks/useSharedPage';
+import { useSharedPage, useSharedPdf } from '../hooks/useSharedPage';
 import { sharedAttachmentUrl, sharedPagePath } from '../lib/shareLinks';
+
+/** "Download PDF" for the page on screen; with subpages to include, it asks which. */
+function DownloadPdf({ token, shared }: { token: string; shared: SharedPage }) {
+  const pdf = useSharedPdf(token);
+  const pageId = shared.page.id === shared.root_page_id ? null : shared.page.id;
+  const hasSubpages = siblingsOf(shared.pages, shared.page.id).length > 0;
+  const download = (includeSubpages: boolean) => {
+    pdf.mutate({ pageId, includeSubpages });
+  };
+
+  if (!hasSubpages) {
+    return (
+      <Button
+        size="sm"
+        loading={pdf.isPending}
+        onClick={() => {
+          download(false);
+        }}
+      >
+        <FileDown aria-hidden className="size-3.5" />
+        Download PDF
+      </Button>
+    );
+  }
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={pdf.isPending}
+        aria-busy={pdf.isPending || undefined}
+        className={buttonStyles('secondary', 'sm')}
+      >
+        <FileDown aria-hidden className="size-3.5" />
+        {pdf.isPending ? 'Preparing PDF…' : 'Download PDF'}
+      </MenuTrigger>
+      <MenuContent align="end">
+        <MenuItem
+          icon={FileDown}
+          onSelect={() => {
+            download(false);
+          }}
+        >
+          This page
+        </MenuItem>
+        <MenuItem
+          icon={Files}
+          onSelect={() => {
+            download(true);
+          }}
+        >
+          This page and its subpages
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
 
 function Header({ token = '', shared }: { token?: string; shared?: SharedPage | undefined }) {
   const ancestors = shared ? ancestorsOf(shared.pages, shared.page.id) : [];
@@ -48,9 +106,12 @@ function Header({ token = '', shared }: { token?: string; shared?: SharedPage | 
           </ol>
         </nav>
       )}
-      <span className="ml-auto shrink-0 rounded-sm border border-border-strong px-1.5 text-sm text-text-muted">
-        Read-only
-      </span>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {shared && <DownloadPdf token={token} shared={shared} />}
+        <span className="rounded-sm border border-border-strong px-1.5 text-sm text-text-muted">
+          Read-only
+        </span>
+      </div>
     </header>
   );
 }
