@@ -355,6 +355,88 @@ describe('AutosaveController', () => {
     expect(controller.isIdle()).toBe(false);
   });
 
+  describe('acceptServerVersion', () => {
+    it('replaces everything while nothing is unsaved', () => {
+      const { save } = manualSave();
+      const controller = create(save);
+
+      expect(controller.acceptServerVersion({ title: 'New', content: 'Theirs' }, 5, 9)).toBe(
+        'replaced',
+      );
+      expect(controller.getDraft()).toEqual({ title: 'New', content: 'Theirs' });
+      expect(controller.getState()).toMatchObject({ status: 'saved', revision: 5, savedAt: 9 });
+    });
+
+    it('takes over a title-only change and keeps unsaved text', async () => {
+      const { save, calls } = manualSave();
+      const backup = fakeBackup();
+      const controller = create(save, backup);
+      controller.edit(draft('Hello, more text'));
+
+      expect(controller.acceptServerVersion({ title: 'Renamed', content: 'Hello' }, 4, 9)).toBe(
+        'title',
+      );
+      expect(controller.getDraft()).toEqual({ title: 'Renamed', content: 'Hello, more text' });
+      expect(controller.getState()).toMatchObject({ status: 'dirty', revision: 4 });
+      expect(backup.write).toHaveBeenLastCalledWith(
+        { title: 'Renamed', content: 'Hello, more text' },
+        4,
+      );
+
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+      expect(calls[0]).toMatchObject({
+        draft: { title: 'Renamed', content: 'Hello, more text' },
+        revision: 4,
+      });
+      calls[0]?.resolve(5);
+      await settle();
+      expect(controller.getState()).toMatchObject({ status: 'saved', revision: 5 });
+    });
+
+    it('is saved again when the rename was the only local change', () => {
+      const { save, calls } = manualSave();
+      const controller = create(save);
+      controller.edit({ title: 'Local title', content: 'Hello' });
+
+      expect(controller.acceptServerVersion({ title: 'Tree title', content: 'Hello' }, 4, 9)).toBe(
+        'title',
+      );
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+
+      expect(controller.getState()).toMatchObject({ status: 'saved', revision: 4 });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('ignores a server change to the text while there are local edits', () => {
+      const { save } = manualSave();
+      const controller = create(save);
+      controller.edit(draft('mine'));
+
+      expect(controller.acceptServerVersion({ title: 'Notes', content: 'theirs' }, 4, 9)).toBe(
+        'ignored',
+      );
+      expect(controller.getDraft()).toEqual(draft('mine'));
+      expect(controller.getState().revision).toBe(3);
+    });
+
+    it('ignores older revisions, requests in flight and conflicts', async () => {
+      const { save, calls } = manualSave();
+      const controller = create(save);
+      const renamed = { title: 'Renamed', content: 'Hello' };
+
+      expect(controller.acceptServerVersion(renamed, 3, 9)).toBe('ignored');
+
+      controller.edit(draft('typing'));
+      controller.flush();
+      expect(controller.acceptServerVersion(renamed, 4, 9)).toBe('ignored');
+
+      calls[0]?.reject(new ApiError(409, 'Revision conflict', { current_revision: 4 }));
+      await settle();
+      expect(controller.acceptServerVersion(renamed, 4, 9)).toBe('ignored');
+      expect(controller.getState().status).toBe('conflict');
+    });
+  });
+
   it('notifies subscribers about state changes', () => {
     const { save } = manualSave();
     const controller = create(save);

@@ -146,6 +146,36 @@ export class AutosaveController {
     this.edit(draft);
   }
 
+  /**
+   * A newer version of the page reached the client from elsewhere (a rename in the tree, a restored
+   * version). With nothing unsaved it replaces everything. With unsaved edits it is taken over only
+   * if the server changed nothing but the title, which happens when the page is renamed in the
+   * tree: the edits continue on top of the new revision. Any other change is left for the next
+   * save to report as a conflict.
+   */
+  acceptServerVersion(
+    server: Draft,
+    revision: number,
+    savedAt: number,
+  ): 'replaced' | 'title' | 'ignored' {
+    if (revision <= this.state.revision) return 'ignored';
+    if (this.isIdle()) {
+      this.reset(server, revision, savedAt);
+      return 'replaced';
+    }
+    const titleOnly = server.content === this.saved.content;
+    if (this.inFlight || this.isStopped() || !titleOnly) return 'ignored';
+    this.saved = server;
+    this.current = { ...this.current, title: server.title };
+    this.update({ revision, savedAt });
+    this.syncBackup();
+    if (sameDraft(this.current, this.saved)) {
+      this.clearTimer();
+      this.update({ status: 'saved' });
+    }
+    return 'title';
+  }
+
   /** Another request found the page or project inaccessible: stop saving, keep the draft. */
   markLost(error: ApiError): void {
     this.clearTimer();

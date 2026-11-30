@@ -107,20 +107,27 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     showDraft(latest.title, latest.content_md);
   };
 
-  // Adopt newer versions that reach the cache from elsewhere (a rename in the tree, a restored
-  // version) while there is nothing unsaved; with unsaved edits the next save reports a conflict.
-  const adoptServerVersion = useEffectEvent(showServerVersion);
+  // Newer versions reach the cache from elsewhere (a rename in the tree, a restored version). The
+  // controller decides whether to show them: always when nothing is unsaved, and only the new title
+  // when the page was renamed while there are unsaved edits.
+  const adoptServerVersion = useEffectEvent((latest: Page) => {
+    const outcome = controller.acceptServerVersion(
+      { title: latest.title, content: latest.content_md },
+      latest.revision,
+      Date.parse(latest.updated_at),
+    );
+    if (outcome === 'replaced') showDraft(latest.title, latest.content_md);
+    if (outcome === 'title') setTitle(latest.title);
+  });
   useEffect(() => {
     const { queryKey } = pageQuery(page.id);
     const pageHash = hashKey(queryKey);
     return queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.query.queryHash !== pageHash) return;
       const latest = queryClient.getQueryData(queryKey);
-      if (latest && latest.revision > controller.getState().revision && controller.isIdle()) {
-        adoptServerVersion(latest);
-      }
+      if (latest) adoptServerVersion(latest);
     });
-  }, [queryClient, controller, page.id]);
+  }, [queryClient, page.id]);
 
   useEffect(() => {
     if (accessError) controller.markLost(accessError);
