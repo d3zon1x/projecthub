@@ -8,7 +8,9 @@ from app.core.exceptions import AuthenticationError
 from app.core.security import (
     create_access_token,
     decode_access_token,
+    generate_token,
     hash_password,
+    hash_token,
     verify_password,
 )
 
@@ -56,3 +58,14 @@ def test_decode_access_token_rejects_untrusted_tokens(
 ) -> None:
     with pytest.raises(AuthenticationError):
         decode_access_token(make_token(settings), settings)
+
+
+def test_generated_tokens_are_url_safe_and_unique() -> None:
+    tokens = {generate_token() for _ in range(100)}
+
+    assert len(tokens) == 100
+    assert all(len(token) == 43 and token.replace("-", "").replace("_", "").isalnum() for token in tokens)
+
+
+def test_token_hash_is_hex_sha256() -> None:
+    assert hash_token("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

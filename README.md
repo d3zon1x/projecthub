@@ -3,7 +3,8 @@
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
 > **Status:** in development. The API and the React web app cover auth, projects and members, nested Markdown
-> pages with autosave, trash, search, version history, file attachments and Markdown import/export.
+> pages with autosave, trash, search, version history, file attachments, Markdown import/export and
+> read-only share links.
 
 ## Features
 
@@ -24,6 +25,9 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Version history: the state before an edit is saved automatically when another member edits or the last
   version is older than `VERSION_SNAPSHOT_INTERVAL_SECONDS` (default 10 minutes); versions can also be saved
   explicitly and restored as a new revision
+- Read-only share links: any member can create a public link to a page (optionally with its subpages, with
+  an optional expiry), list the links that still work and revoke them; people with the link read the page
+  and its attachments without an account
 
 **Web app**
 - Sign-in and registration with the same validation as the API; when the token expires, a dialog asks for
@@ -40,6 +44,9 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   upload progress) and `.md` import (file picker or drop on the sidebar) and export
 - Unsaved text is kept: a local draft backup, a guard before leaving a page, and clear messages when saving
   is impossible (offline, conflict, lost access, another account signed in in a different tab)
+- "Share" in the page header: create a link (this page or with subpages; never, 1, 7 or 30 days), copy it
+  once, see and revoke active links. The link opens a read-only page at `/s/<token>` with the same
+  sanitised Markdown rendering, a breadcrumb and the list of subpages, without sign-in or sidebar
 - Dark, keyboard-friendly interface that works down to tablet width and respects "reduce motion"
 
 ## Tech stack
@@ -82,7 +89,7 @@ The backend is organised by layer. A request always flows in one direction:
 
 - **Routers are thin.** They never catch errors. Services raise domain errors from
   `core/exceptions.py` (`ValidationError`, `AuthenticationError`, `PermissionDeniedError`,
-  `NotFoundError`, `ConflictError`), and exception handlers in `main.py` map each one to an
+  `NotFoundError`, `ConflictError`, `TooManyRequestsError`), and exception handlers in `main.py` map each one to an
   HTTP status with a `{"detail": "..."}` body.
 - **Services own the transaction.** Repositories only read and `flush`; the service calls `commit()`
   once the whole use case has succeeded.
@@ -97,16 +104,20 @@ backend/
     core/
       config.py         # Settings (pydantic-settings)
       database.py       # SQLAlchemy Base, engine and session factory
-      security.py       # Argon2 password hashing, JWT
+      security.py       # Argon2 password hashing, JWT, random tokens and their SHA-256 hashes
+      rate_limit.py     # In-memory per-IP rate limiter for the public endpoints
       exceptions.py     # Domain error hierarchy
       dependencies.py   # Shared FastAPI dependencies: settings, session, storage, current user
       openapi.py        # Error response schema for Swagger
-    models/             # user.py, project.py, page.py, page_version.py, attachment.py
-    schemas/            # Request/response models: auth, user, project, page, page_version, attachment, health
-    repositories/       # Database access only: user, project, page, page_version, attachment
+    models/             # user.py, project.py, page.py, page_version.py, attachment.py, share_link.py
+    schemas/            # Request/response models: auth, user, project, page, page_version, attachment, share,
+                        # health
+    repositories/       # Database access only: user, project, page, page_version, attachment, share_link
     services/           # auth, project, page, page_history (snapshot rules), page_version, attachment,
-                        # file_types (upload rules), markdown (import/export), permissions
-    api/                # Routers: auth, projects, pages, markdown, page_versions, attachments, health
+                        # file_types (upload rules), markdown (import/export), share (members),
+                        # public_share (access through a link), permissions
+    api/                # Routers: auth, projects, pages, markdown, page_versions, attachments, shares,
+                        # public_shares, health
     storage/            # base.py (Protocol), s3.py, memory.py
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
@@ -118,6 +129,26 @@ frontend/               # React web app, see below
 
 A new feature (for example pages) adds one file to each layer, registers its router in `main.py`
 and its model in `models/__init__.py`.
+
+**Share links.**
+- The token is `secrets.token_urlsafe(32)` (256 bits). Only its SHA-256 hash is stored, so the link is
+  shown once, when it is created, and a database leak does not reveal working links.
+- Every public read resolves the token again. Unknown, revoked and expired links, trashed pages, pages
+  outside the link and attachments of other pages all answer the same `404 {"detail": "Shared page not found"}`,
+  so a visitor cannot tell them apart.
+- A link with subpages covers the page's active subtree, worked out on each request: moving a page into or
+  out of the subtree changes what the link shows, and nothing below a trashed page is shared. A trashed page's
+  link starts working again when the page is restored; deleting the page for good deletes its links.
+- Any project member can revoke any link of a page, including links created by others.
+- Public responses carry `X-Robots-Tag: noindex` (nginx adds it to `/s/...` as well) and return only the title,
+  Markdown, update time and the tree of shared pages, never project ids or authors.
+- The public endpoints are rate-limited per client IP (`PUBLIC_SHARE_REQUESTS_PER_MINUTE`, default 120;
+  `429` with `Retry-After`). The counters live in the API process's memory, so they reset on restart and are
+  per worker. Behind nginx the client IP comes from `X-Forwarded-For`, which nginx sets to the address it sees.
+  uvicorn only believes that header from addresses in `FORWARDED_ALLOW_IPS`; Docker Compose sets it to `*`
+  because the proxy's address is not fixed, which is safe only while the API port is reachable through nginx
+  alone. In production, do not publish port 8000, or set `FORWARDED_ALLOW_IPS` to the proxy's address.
+- Like any URL, the token appears in the server's access log.
 
 ### Frontend
 
@@ -134,7 +165,7 @@ frontend/
     app/                # providers, routes, layouts (workspace, sidebar), styles and design tokens
     components/         # design-system primitives: Button, Modal, Menu, Toast, SegmentedControl, ...
     features/
-      auth/ projects/ members/ pages/ editor/ history/ search/ trash/ attachments/
+      auth/ projects/ members/ pages/ editor/ history/ search/ trash/ attachments/ shares/
                         # each: components/, hooks/ (queries and mutations), lib/ (pure logic), tests
     lib/                # small utilities (time, ids, paths, downloads)
 ```
@@ -173,7 +204,8 @@ frontend/
   - `style-src` allows `'unsafe-inline'`, because CodeMirror and Radix (scroll lock) insert `<style>`
     elements at runtime;
   - `img-src` is `'self' blob: data:`, so images from other sites are not loaded in pages (no tracking
-    pixels); attachments are shown through `blob:` URLs.
+    pixels); attachments are shown through `blob:` URLs, or on shared pages from the link's
+    same-origin public URL.
 
   The image runs nginx as a non-root user on port 8080, compresses text responses with gzip, caches
   hashed assets for a year and revalidates `index.html` on every load. CI starts the built image and
@@ -261,7 +293,8 @@ After changing the API, run `make openapi` in `backend/` and `npm run gen:api` i
 
 ## API
 
-All business endpoints live under `/api/v1` and require `Authorization: Bearer <token>`.
+All business endpoints live under `/api/v1` and require `Authorization: Bearer <token>`, except the
+`/api/v1/public/...` endpoints of share links, which need only the link's token.
 
 | Method | Path | Description | Access |
 | --- | --- | --- | --- |
@@ -297,6 +330,12 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/pages/{page_id}/attachments` | Files attached to the page | member |
 | `GET` | `/api/v1/attachments/{attachment_id}` | Download the file | member |
 | `DELETE` | `/api/v1/attachments/{attachment_id}` | Delete the file | member |
+| `POST` | `/api/v1/pages/{page_id}/shares` | Create a read-only link (`include_subpages`, optional `expires_at`); the response holds the `token`, shown only once | member |
+| `GET` | `/api/v1/pages/{page_id}/shares` | Links that still work (not revoked, not expired), newest first, with the creator's login | member |
+| `DELETE` | `/api/v1/pages/{page_id}/shares/{share_link_id}` | Revoke a link | member |
+| `GET` | `/api/v1/public/shares/{token}` | The shared page (title, Markdown, `updated_at`) and the tree of shared pages | link |
+| `GET` | `/api/v1/public/shares/{token}/pages/{page_id}` | A subpage, when the link includes subpages | link |
+| `GET` | `/api/v1/public/shares/{token}/attachments/{attachment_id}` | A file attached to one of the shared pages | link |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.

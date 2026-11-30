@@ -42,6 +42,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-projecthub}:${POSTGRES_PASSWORD:-projecthub}@db:5432/${POSTGRES_DB:-projecthub}
       S3_ENDPOINT_URL: http://localstack:4566
+      # uvicorn takes the client IP from X-Forwarded-For set by the frontend's nginx. Trusting every
+      # sender is only safe while nothing but that proxy can reach the API (see README).
+      FORWARDED_ALLOW_IPS: "*"
     ports:
       - "8000:8000"
     depends_on:

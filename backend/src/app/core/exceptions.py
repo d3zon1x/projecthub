@@ -9,12 +9,14 @@ class DomainError(Exception):
     """Base class for every error that is reported to the API client.
 
     ``detail`` becomes the ``detail`` field of the JSON response; ``extra`` fields are added next to it.
+    ``headers`` are sent with the response.
     """
 
     def __init__(self, detail: str, **extra: object) -> None:
         super().__init__(detail)
         self.detail = detail
         self.extra = extra
+        self.headers: dict[str, str] = {}
 
 
 class ValidationError(DomainError):
@@ -43,6 +45,14 @@ class PayloadTooLargeError(DomainError):
 
 class UnsupportedMediaTypeError(DomainError):
     """The uploaded content is not of an accepted type (415)."""
+
+
+class TooManyRequestsError(DomainError):
+    """The caller sent too many requests; ``Retry-After`` says when to try again (429)."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("Too many requests. Try again later.")
+        self.headers = {"Retry-After": str(retry_after_seconds)}
 
 
 class StaleRevisionError(ConflictError):

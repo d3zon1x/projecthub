@@ -37,6 +37,14 @@ export const routes: RouteObject[] = [
           },
         ],
       },
+      {
+        // Shared pages are public: they render outside the sign-in checks, loaded on demand.
+        path: '/s/:token/:pageId?',
+        lazy: () =>
+          import('@/features/shares/components/SharedPageScreen').then((module) => ({
+            Component: module.SharedPageScreen,
+          })),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

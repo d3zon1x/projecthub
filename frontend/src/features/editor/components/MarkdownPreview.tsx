@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, use } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
@@ -9,6 +9,8 @@ import { AttachmentLink } from '@/features/attachments/components/AttachmentLink
 import { attachmentIdFromUrl } from '@/features/attachments/lib/attachmentUrl';
 import { isExternalLink } from '@/lib/links';
 
+import { PublicAttachmentUrlContext } from '../lib/publicAttachments';
+
 /**
  * remark-gfm already prefixes every id it derives from user text (footnotes) with `user-content-`,
  * and raw HTML is skipped, so users cannot set ids. Letting the sanitiser prefix them again would
@@ -17,17 +19,29 @@ import { isExternalLink } from '@/lib/links';
 const sanitizeSchema = { ...defaultSchema, clobberPrefix: '' };
 
 const components: Components = {
-  img: ({ src, alt = '', title }) => {
+  img: function Image({ src, alt = '', title }) {
+    const publicUrl = use(PublicAttachmentUrlContext);
     const source = typeof src === 'string' ? src : undefined;
     const attachmentId = attachmentIdFromUrl(source);
+    if (attachmentId !== null && publicUrl) {
+      return <img src={publicUrl(attachmentId)} alt={alt} title={title} loading="lazy" />;
+    }
     if (attachmentId !== null) {
       return <AttachmentImage attachmentId={attachmentId} alt={alt} title={title} />;
     }
     return <img src={source} alt={alt} title={title} loading="lazy" referrerPolicy="no-referrer" />;
   },
   // `node` is react-markdown's syntax tree node; every other prop passed the sanitiser.
-  a: ({ node, href, children, ...attributes }) => {
+  a: function Link({ node, href, children, ...attributes }) {
+    const publicUrl = use(PublicAttachmentUrlContext);
     const attachmentId = attachmentIdFromUrl(href);
+    if (attachmentId !== null && publicUrl) {
+      return (
+        <a {...attributes} href={publicUrl(attachmentId)} download>
+          {children}
+        </a>
+      );
+    }
     if (href && attachmentId !== null) {
       const filename = typeof children === 'string' ? children : 'attachment';
       return (

@@ -25,6 +25,7 @@ import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
 import { useExportPage } from '@/features/pages/hooks/useMarkdownFiles';
 import { pageQuery } from '@/features/pages/hooks/usePages';
 import { useCurrentProject } from '@/features/projects/hooks/useCurrentProject';
+import { ShareButton } from '@/features/shares/components/ShareButton';
 import { isModKey, isShortcutBlocked } from '@/lib/dom';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
@@ -282,6 +283,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
           onCopy={() => void copyDraft()}
         />
         <MemberAvatars />
+        <ShareButton pageId={page.id} pageTitle={title} />
         <SegmentedControl
           label="View mode"
           value={mode}

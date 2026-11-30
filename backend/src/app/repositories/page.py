@@ -65,6 +65,24 @@ class PageRepository:
         """
         self._session.execute(select(func.pg_advisory_xact_lock(PAGE_TREE_LOCK, project_id)))
 
+    def list_active_subtree(self, root_id: int) -> list[Page]:
+        """The active page ``root_id`` and its active descendants, without their Markdown content.
+
+        The walk stops at trashed pages, so nothing below a trashed page is returned.
+        """
+        subtree = (
+            select(Page.id).where(Page.id == root_id, Page.deleted_at.is_(None)).cte("active_subtree", recursive=True)
+        )
+        children = select(Page.id).join(subtree, Page.parent_id == subtree.c.id).where(Page.deleted_at.is_(None))
+        subtree = subtree.union(children)
+        stmt = (
+            select(Page)
+            .options(defer(Page.content_md))
+            .where(Page.id.in_(select(subtree.c.id)))
+            .order_by(Page.parent_id.asc().nulls_first(), Page.position, Page.id)
+        )
+        return list(self._session.scalars(stmt))
+
     def subtree_ids(self, root_id: int) -> list[int]:
         """``root_id`` and the ids of all its descendants."""
         return list(self._session.scalars(self._subtree_ids(root_id)))

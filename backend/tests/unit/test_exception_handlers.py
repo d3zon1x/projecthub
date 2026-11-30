@@ -10,6 +10,7 @@ from app.core.exceptions import (
     NotFoundError,
     PermissionDeniedError,
     StaleRevisionError,
+    TooManyRequestsError,
     ValidationError,
 )
 from app.main import create_app
@@ -26,6 +27,7 @@ from app.storage.base import StorageObjectNotFoundError
         (StorageObjectNotFoundError("Object not found in storage"), 404),
         (ConflictError("Already exists"), 409),
         (StaleRevisionError(current_revision=5), 409),
+        (TooManyRequestsError(retry_after_seconds=30), 429),
     ],
 )
 def test_domain_errors_are_mapped_to_http_responses(
@@ -43,6 +45,18 @@ def test_domain_errors_are_mapped_to_http_responses(
 
     assert response.status_code == expected_status
     assert response.json() == {"detail": error.detail, **error.extra}
+
+
+def test_too_many_requests_says_when_to_retry(settings: Settings) -> None:
+    app = create_app(settings)
+
+    @app.get("/_test/limited")
+    def _raise_error() -> None:
+        raise TooManyRequestsError(retry_after_seconds=30)
+
+    response = TestClient(app).get("/_test/limited")
+
+    assert response.headers["retry-after"] == "30"
 
 
 def test_openapi_documents_error_responses(settings: Settings) -> None:
@@ -77,6 +91,9 @@ def test_every_api_operation_documents_its_error_responses(settings: Settings) -
             continue
         for method, operation in operations.items():
             codes = operation["responses"].keys()
+            if path.startswith("/api/v1/public/"):
+                assert {"404", "429"} <= codes, f"{method.upper()} {path} does not document 404/429"
+                continue
             assert "401" in codes, f"{method.upper()} {path} does not document 401"
             if "{" in path:
                 assert {"403", "404"} <= codes, f"{method.upper()} {path} does not document 403/404"

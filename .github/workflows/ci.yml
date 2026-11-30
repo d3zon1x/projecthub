@@ -136,7 +136,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke-test the frontend image (non-root, security headers, SPA fallback)
+      - name: Smoke-test the frontend image (non-root, security headers, SPA fallback, noindex for shares)
         # The workflow runs steps in backend/ by default; the image is built from the repository root.
         working-directory: .
         run: |
@@ -151,6 +151,11 @@ jobs:
           echo "$headers" | grep -qi "frame-ancestors 'none'"
           echo "$headers" | grep -qi "^x-content-type-options: nosniff"
           echo "$headers" | grep -qi "^referrer-policy: strict-origin-when-cross-origin"
+          shared="$(curl -sI http://localhost:8080/s/token)"
+          echo "$shared"
+          echo "$shared" | grep -q "^HTTP/1.1 200"
+          echo "$shared" | grep -qi "^x-robots-tag: noindex"
+          echo "$shared" | grep -qi "^content-security-policy: default-src 'self'"
           docker rm -f web
 
       - uses: docker/build-push-action@v7

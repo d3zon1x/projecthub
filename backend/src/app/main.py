@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import APIRouter, FastAPI, Request, status
+from fastapi import APIRouter, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
@@ -14,6 +14,8 @@ from app.api.markdown import router as markdown_router
 from app.api.page_versions import router as page_versions_router
 from app.api.pages import router as pages_router
 from app.api.projects import router as projects_router
+from app.api.public_shares import router as public_shares_router
+from app.api.shares import router as shares_router
 from app.core.config import Settings, get_settings
 from app.core.database import DatabaseManager
 from app.core.exceptions import (
@@ -23,14 +25,17 @@ from app.core.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
     PermissionDeniedError,
+    TooManyRequestsError,
     UnsupportedMediaTypeError,
     ValidationError,
 )
+from app.core.rate_limit import RateLimiter
 from app.storage.base import StorageBackend
 from app.storage.memory import InMemoryStorage
 from app.storage.s3 import S3Storage
 
 API_V1_PREFIX = "/api/v1"
+PUBLIC_PREFIX = f"{API_V1_PREFIX}/public/"
 
 ERROR_STATUS_CODES: dict[type[DomainError], int] = {
     ValidationError: status.HTTP_400_BAD_REQUEST,
@@ -40,6 +45,7 @@ ERROR_STATUS_CODES: dict[type[DomainError], int] = {
     ConflictError: status.HTTP_409_CONFLICT,
     PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     UnsupportedMediaTypeError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+    TooManyRequestsError: status.HTTP_429_TOO_MANY_REQUESTS,
 }
 
 ExceptionHandler = Callable[[Request, Exception], Awaitable[JSONResponse]]
@@ -54,7 +60,11 @@ def create_storage(settings: Settings) -> StorageBackend:
 def _domain_error_handler(status_code: int) -> ExceptionHandler:
     async def handle(_: Request, exc: Exception) -> JSONResponse:
         error = cast(DomainError, exc)  # registered only for DomainError subclasses
-        return JSONResponse(status_code=status_code, content={"detail": error.detail, **error.extra})
+        return JSONResponse(
+            status_code=status_code,
+            content={"detail": error.detail, **error.extra},
+            headers=error.headers,
+        )
 
     return handle
 
@@ -62,6 +72,17 @@ def _domain_error_handler(status_code: int) -> ExceptionHandler:
 async def _data_error_handler(_: Request, __: Exception) -> JSONResponse:
     """Safety net: a value PostgreSQL rejects (out of range, invalid text) is the client's fault, not a 500."""
     return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": "Invalid input value"})
+
+
+async def _keep_public_responses_out_of_search(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """Shared pages are meant for people with the link, not for search engines (errors included)."""
+    response = await call_next(request)
+    if request.url.path.startswith(PUBLIC_PREFIX):
+        response.headers["X-Robots-Tag"] = "noindex"
+    return response
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
@@ -79,6 +100,8 @@ def _build_api_router() -> APIRouter:
     api_router.include_router(pages_router)
     api_router.include_router(page_versions_router)
     api_router.include_router(attachments_router)
+    api_router.include_router(shares_router)
+    api_router.include_router(public_shares_router)
     return api_router
 
 
@@ -97,12 +120,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title=resolved_settings.app_name, version="0.1.0", lifespan=lifespan)
     app.state.settings = resolved_settings
+    app.state.public_share_rate_limiter = RateLimiter(
+        limit=resolved_settings.public_share_requests_per_minute,
+        window_seconds=60,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.middleware("http")(_keep_public_responses_out_of_search)
     _register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(_build_api_router())

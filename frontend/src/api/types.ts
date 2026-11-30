@@ -22,3 +22,9 @@ export type PageVersion = Schemas['PageVersionResponse'];
 export type PageSearchResult = Schemas['PageSearchResultResponse'];
 
 export type Attachment = Schemas['AttachmentResponse'];
+
+export type ShareLink = Schemas['ShareLinkResponse'];
+export type CreatedShareLink = Schemas['CreatedShareLinkResponse'];
+export type ShareLinkCreateRequest = Schemas['ShareLinkCreateRequest'];
+export type SharedPage = Schemas['SharedPageResponse'];
+export type SharedPageSummary = Schemas['SharedPageSummaryResponse'];

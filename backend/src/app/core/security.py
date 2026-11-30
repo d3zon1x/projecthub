@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -45,3 +47,13 @@ def decode_access_token(token: str, settings: Settings) -> int:
         return int(payload["sub"])
     except (PyJWTError, ValueError, KeyError) as exc:
         raise AuthenticationError("Invalid or expired access token") from exc
+
+
+def generate_token() -> str:
+    """A random URL-safe token with 256 bits of entropy, for links sent to people (share links)."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(token: str) -> str:
+    """SHA-256 of a token, hex-encoded. Only this is stored, so a database leak does not reveal usable links."""
+    return hashlib.sha256(token.encode()).hexdigest()

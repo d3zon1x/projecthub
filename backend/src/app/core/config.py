@@ -43,6 +43,12 @@ class Settings(BaseSettings):
 
     version_snapshot_interval_seconds: int = Field(default=600, gt=0)
 
+    public_share_requests_per_minute: int = Field(
+        default=120,
+        gt=0,
+        description="Requests one client IP may send to the public share endpoints per minute",
+    )
+
     cors_origins: list[str] = Field(default_factory=list, description="Browser origins allowed to call the API")
 
     @model_validator(mode="after")

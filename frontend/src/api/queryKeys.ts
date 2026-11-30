@@ -10,4 +10,7 @@ export const queryKeys = {
   attachments: (pageId: number) => ['pages', pageId, 'attachments'] as const,
   versions: (pageId: number) => ['pages', pageId, 'versions'] as const,
   version: (pageId: number, versionId: number) => ['pages', pageId, 'versions', versionId] as const,
+  shareLinks: (pageId: number) => ['pages', pageId, 'shares'] as const,
+  /** Pages opened through a share link, without signing in; `null` is the shared page itself. */
+  sharedPage: (token: string, pageId: number | null) => ['shares', token, pageId] as const,
 };
