@@ -306,8 +306,10 @@ and its model in `models/__init__.py`.
 - **Usage log and privacy.** Every request that reaches the provider is stored in `ai_requests`: user, page,
   action, input and output length in characters, tokens when the provider reports them, duration and status
   (`completed`, `failed`, `rejected`, `cancelled`). The text itself is never stored in the database.
-- **What reaches the provider.** The action's prompt, the selected text (for writing new text in the
-  editor, up to 4000 characters before the cursor), and the instruction or target language if there is one.
+- **What reaches the provider.** The action's prompt, the instruction or target language if there is one,
+  and the text the action works on: the selected text; the whole page for Summarize, Format this page,
+  Check grammar and an instruction with nothing selected; up to 4000 characters before the cursor for
+  writing at the cursor; the first 4000 characters of the page as context for a new subpage.
   Free tiers of providers such as Gemini and Groq may keep this input and use it to improve their models, so
   do not put sensitive or personal data into pages you use with AI in demos.
 
