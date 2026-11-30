@@ -133,6 +133,37 @@ describe('losing access while editing', () => {
     );
   });
 
+  it('shows a plain notice instead of a dialog when a page being read disappears', async () => {
+    let pageStatus = 200;
+    mockApi(
+      ...sidebar,
+      route('GET', '/api/v1/projects/1', () => jsonResponse(200, makeProject())),
+      route('GET', '/api/v1/pages/7', () =>
+        pageStatus === 200
+          ? jsonResponse(200, page)
+          : jsonResponse(404, { detail: 'Page not found' }),
+      ),
+    );
+    const { queryClient } = renderApp(
+      [
+        {
+          path: '/projects/:projectId',
+          element: <WorkspaceLayout />,
+          children: [{ path: 'pages/:pageId', element: <PageScreen /> }],
+        },
+      ],
+      { path: '/projects/1/pages/7' },
+    );
+
+    await screen.findByRole('textbox', { name: 'Page title' }, LAZY_EDITOR);
+    pageStatus = 404;
+    await queryClient.invalidateQueries({ queryKey: queryKeys.page(7) });
+
+    expect(await screen.findByText('This page is not available')).toBeInTheDocument();
+    expect(screen.getByText('The page was deleted or moved to the trash.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('reports a project that became inaccessible without unmounting the open page', async () => {
     const user = userEvent.setup();
     let projectStatus = 200;
@@ -188,7 +219,7 @@ describe('losing access while editing', () => {
       ],
       { path: '/projects/1' },
     );
-    expect(await screen.findByText('Select a page')).toBeInTheDocument();
+    expect(await screen.findByText('No pages yet')).toBeInTheDocument();
 
     projectStatus = 403;
     await queryClient.invalidateQueries({ queryKey: queryKeys.project(1), exact: true });
@@ -197,5 +228,74 @@ describe('losing access while editing', () => {
       await screen.findByText('You no longer have access to this project'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to projects' })).toHaveAttribute('href', '/');
+  });
+
+  function renderTrashableWorkspace() {
+    let trashed = false;
+    mockApi(
+      route('GET', '/api/v1/projects', () => jsonResponse(200, [makeProject()])),
+      route('GET', '/api/v1/projects/1', () => jsonResponse(200, makeProject())),
+      route('GET', '/api/v1/projects/1/pages', () => jsonResponse(200, trashed ? [] : [page])),
+      route('GET', '/api/v1/projects/1/members', () => jsonResponse(200, [])),
+      route('GET', '/api/v1/projects/1/trash', () => jsonResponse(200, [])),
+      route('GET', '/api/v1/pages/7', () =>
+        trashed ? jsonResponse(404, { detail: 'Page not found' }) : jsonResponse(200, page),
+      ),
+      route('DELETE', '/api/v1/pages/7', () => {
+        trashed = true;
+        return jsonResponse(204, null);
+      }),
+      route('PATCH', '/api/v1/pages/7', () => jsonResponse(404, { detail: 'Page not found' })),
+    );
+    return renderApp(
+      [
+        {
+          path: '/projects/:projectId',
+          element: <WorkspaceLayout />,
+          children: [
+            { index: true, element: <ProjectHome /> },
+            { path: 'pages/:pageId', element: <PageScreen /> },
+          ],
+        },
+      ],
+      { path: '/projects/1/pages/7' },
+    );
+  }
+
+  it('goes to the project home when the open page, with nothing unsaved, is moved to the trash', async () => {
+    const user = userEvent.setup();
+    const { router } = renderTrashableWorkspace();
+
+    await screen.findByRole('textbox', { name: 'Page title' }, LAZY_EDITOR);
+    await user.click(screen.getByRole('button', { name: 'Actions for Plan' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/projects/1');
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('No pages yet')).toBeInTheDocument();
+  });
+
+  it('keeps typed text when the open page is moved to the trash before it was saved', async () => {
+    const user = userEvent.setup();
+    const { router } = renderTrashableWorkspace();
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Page title' }, LAZY_EDITOR),
+      ' typed',
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions for Plan' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'You no longer have access to this page' }),
+    ).toHaveTextContent('deleted or moved to the trash');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Page title', hidden: true })).toHaveValue(
+      'Plan typed',
+    );
+    expect(localStorage.getItem('projecthub.draft.1.7.3')).toContain('Plan typed');
+    expect(router.state.location.pathname).toBe('/projects/1/pages/7');
   });
 });

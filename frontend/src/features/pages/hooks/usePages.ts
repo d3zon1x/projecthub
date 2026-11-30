@@ -1,12 +1,15 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 
 import { errorMessage, isApiError } from '@/api/ApiError';
 import { http } from '@/api/client';
 import { queryKeys } from '@/api/queryKeys';
 import type { Page, PageSummary } from '@/api/types';
 import { toast } from '@/components/toastStore';
+import { projectPath } from '@/lib/paths';
 
 import { applyMove, subtreeIds } from '../lib/tree';
+import { useActivePageId } from './useActivePageId';
 
 export function usePages(projectId: number) {
   return useQuery({
@@ -127,9 +130,15 @@ export function useMovePage(projectId: number) {
   });
 }
 
-/** Move a page and its subpages to the trash; returns the ids that left the tree. */
+/**
+ * Move a page and its subpages to the trash. If the open page was among them, go to the project
+ * home. This runs in the hook's own `onSuccess`, which still fires after the tree unmounts (an empty
+ * tree is not rendered).
+ */
 export function useTrashPage(projectId: number) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const activePageId = useActivePageId();
   return useMutation({
     mutationFn: (pageId: number) => http.empty(`/pages/${pageId}`, { method: 'DELETE' }),
     onSuccess: (_, pageId) => {
@@ -138,12 +147,15 @@ export function useTrashPage(projectId: number) {
       queryClient.setQueryData<PageSummary[]>(queryKeys.pages(projectId), (current) =>
         current?.filter((page) => !removed.has(page.id)),
       );
+      // Invalidated, not removed: an open editor keeps its data (and unsaved text) and learns from
+      // the refetch that the page is gone.
       removed.forEach((id) => {
-        queryClient.removeQueries({ queryKey: queryKeys.page(id) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.page(id), exact: true });
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.pages(projectId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trash(projectId) });
       toast.success('Moved to the trash');
+      if (activePageId !== null && removed.has(activePageId)) void navigate(projectPath(projectId));
     },
     onError: (error) => {
       toast.error(errorMessage(error));

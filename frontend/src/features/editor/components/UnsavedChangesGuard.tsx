@@ -38,7 +38,10 @@ export function UnsavedChangesGuard({ controller, enabled, onCopy }: UnsavedChan
         if (active) blocker.proceed();
       },
       (error: unknown) => {
-        if (active) setFailure(errorMessage(error, 'Your latest changes could not be saved.'));
+        if (!active) return;
+        // Lost access has its own dialog (with Copy text and a way out); stay on the page for it.
+        if (controller.getState().status === 'lost') blocker.reset();
+        else setFailure(errorMessage(error, 'Your latest changes could not be saved.'));
       },
     );
     return () => {

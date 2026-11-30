@@ -33,7 +33,7 @@ import { useCopyDraft } from '../hooks/useCopyDraft';
 import type { DraftBackupRecord } from '../lib/draftBackup';
 import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
 import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
-import { AccessLostDialog } from './AccessLostDialog';
+import { AccessLostDialog, PageGone } from './AccessLostDialog';
 import { ConflictDialog } from './ConflictDialog';
 import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -258,6 +258,11 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     />
   );
 
+  // Lost access only blocks the screen when there is unsaved text to rescue.
+  const textAtRisk = controller.hasUnsavedChanges();
+  if (state.status === 'lost' && state.error && !textAtRisk)
+    return <PageGone error={state.error} />;
+
   return (
     <>
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border px-4">
@@ -375,7 +380,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
         onCopy={() => void copyDraft()}
       />
 
-      {state.status === 'lost' && state.error && (
+      {state.status === 'lost' && state.error && textAtRisk && (
         <AccessLostDialog error={state.error} onCopy={() => void copyDraft()} />
       )}
 

@@ -15,7 +15,7 @@ import { useNavigate } from 'react-router';
 
 import type { PageSummary } from '@/api/types';
 import { toast } from '@/components/toastStore';
-import { pagePath, projectPath } from '@/lib/paths';
+import { pagePath } from '@/lib/paths';
 
 import { useActivePageId } from '../hooks/useActivePageId';
 import { useExpandedPages } from '../hooks/useExpandedPages';
@@ -30,7 +30,6 @@ import {
   siblingIndex,
   siblingMove,
   siblingsOf,
-  subtreeIds,
 } from '../lib/tree';
 import { MovePageDialog } from './MovePageDialog';
 import { PageTreeRow, TREE_INDENT, type RowAction } from './PageTreeRow';
@@ -113,14 +112,7 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
         },
       });
     }
-    if (action === 'trash') {
-      const leavesPage = activePageId !== null && subtreeIds(pages, page.id).has(activePageId);
-      trashPage.mutate(page.id, {
-        onSuccess: () => {
-          if (leavesPage) void navigate(projectPath(projectId));
-        },
-      });
-    }
+    if (action === 'trash') trashPage.mutate(page.id);
   };
 
   const move = (pageId: number, parentId: number | null, position: number) => {

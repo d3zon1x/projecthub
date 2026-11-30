@@ -1,9 +1,10 @@
-import { Copy } from 'lucide-react';
+import { Copy, FileX } from 'lucide-react';
 import { Link } from 'react-router';
 
 import type { ApiError } from '@/api/ApiError';
 import { Button } from '@/components/Button';
 import { buttonStyles } from '@/components/buttonStyles';
+import { EmptyState } from '@/components/EmptyState';
 import { Modal } from '@/components/Modal';
 
 interface AccessLostDialogProps {
@@ -11,12 +12,33 @@ interface AccessLostDialogProps {
   onCopy: () => void;
 }
 
+function reasonFor(error: ApiError): string {
+  return error.status === 404
+    ? 'The page was deleted or moved to the trash.'
+    : 'You were removed from the project, or the project was deleted.';
+}
+
+/** The page is gone and nothing unsaved is at stake: a plain notice instead of the editor. */
+export function PageGone({ error }: { error: ApiError }) {
+  return (
+    <div className="px-10 py-10">
+      <EmptyState
+        icon={FileX}
+        title="This page is not available"
+        description={reasonFor(error)}
+        action={
+          <Link to="/" className={buttonStyles('secondary', 'sm')}>
+            Go to projects
+          </Link>
+        }
+      />
+    </div>
+  );
+}
+
 /** Saving is impossible for good: say why, offer the text, and a way back to the project list. */
 export function AccessLostDialog({ error, onCopy }: AccessLostDialogProps) {
-  const reason =
-    error.status === 404
-      ? 'The page was deleted or moved to the trash.'
-      : 'You were removed from the project, or the project was deleted.';
+  const reason = reasonFor(error);
   return (
     <Modal
       open
