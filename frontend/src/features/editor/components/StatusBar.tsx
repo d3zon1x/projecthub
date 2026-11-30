@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 import { useNow } from '@/lib/useNow';
 
 import type { AutosaveState } from '../lib/autosave';
@@ -12,7 +14,8 @@ interface StatusBarProps {
 
 export function StatusBar({ state, content, cursor }: StatusBarProps) {
   const now = useNow(1000);
-  const words = countWords(content);
+  // Counting a long page takes milliseconds; only redo it when the text changes, not every second.
+  const words = useMemo(() => countWords(content), [content]);
 
   return (
     <footer className="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-border bg-sidebar px-3 font-mono text-xs text-text-faint">

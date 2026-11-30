@@ -344,7 +344,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
         )}
       </div>
 
-      <StatusBar state={state} content={content} cursor={cursor} />
+      <StatusBar state={state} content={previewContent} cursor={cursor} />
 
       <PageDrawer
         tab={drawerTab}
