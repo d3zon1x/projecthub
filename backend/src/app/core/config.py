@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 EXAMPLE_JWT_SECRETS = frozenset(
@@ -49,7 +49,33 @@ class Settings(BaseSettings):
         description="Requests one client IP may send to the public share endpoints per minute",
     )
 
+    llm_api_key: SecretStr | None = Field(default=None, description="API key of the LLM provider; unset disables AI")
+    llm_base_url: str = Field(
+        default="https://generativelanguage.googleapis.com/v1beta/openai/",
+        description="Base URL of an OpenAI-compatible chat completions API (Gemini by default)",
+    )
+    llm_model: str | None = Field(default=None, description="Model name; required when LLM_API_KEY is set")
+    ai_requests_per_minute: int = Field(default=10, gt=0, description="AI requests one user may send per minute")
+    ai_max_input_chars: int = Field(default=20_000, gt=0, description="Longest text sent to the AI assistant")
+    ai_timeout_seconds: int = Field(
+        default=60,
+        gt=0,
+        description="Time limit for one AI request; keep it below the proxy's read timeout (90 s in nginx.conf)",
+    )
+
     cors_origins: list[str] = Field(default_factory=list, description="Browser origins allowed to call the API")
+
+    @field_validator("llm_api_key", "llm_model", mode="before")
+    @classmethod
+    def empty_means_unset(cls, value: object) -> object:
+        """``LLM_API_KEY=`` in an env file means "no key", not an empty key."""
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def require_model_with_api_key(self) -> Self:
+        if self.llm_api_key is not None and not self.llm_model:
+            raise ValueError("LLM_MODEL must be set when LLM_API_KEY is set")
+        return self
 
     @model_validator(mode="after")
     def reject_example_secret_in_production(self) -> Self:

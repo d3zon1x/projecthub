@@ -15,6 +15,7 @@ import type { Page } from '@/api/types';
 import { IconButton } from '@/components/IconButton';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
 import { toast } from '@/components/toastStore';
+import { useEditorAssistant } from '@/features/ai/hooks/useEditorAssistant';
 import { UploadList } from '@/features/attachments/components/UploadList';
 import { useFileUploads, type UploadItem } from '@/features/attachments/hooks/useFileUploads';
 import { attachmentUrl } from '@/features/attachments/lib/attachmentUrl';
@@ -72,6 +73,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     return differs ? stored : null;
   });
   const editorRef = useRef<EditorHandle>(null);
+  const assistant = useEditorAssistant(editorRef, page.id);
   const previewRef = useRef<HTMLDivElement>(null);
   const syncingPreview = useRef(false);
   const focusEditorAfterRender = useRef(false);
@@ -318,6 +320,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
         <div className="absolute right-4 bottom-4 z-10 w-72 max-w-[calc(100%-32px)]">
           <UploadList items={uploads.items} onDismiss={uploads.dismiss} />
         </div>
+        {assistant.overlay}
         <section
           aria-label="Source"
           className={clsx(
@@ -335,6 +338,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
               onCursorChange={setCursor}
               onScroll={syncPreviewTo}
               onFiles={uploadIntoText}
+              {...assistant.editorProps}
             />
           </div>
         </section>

@@ -7,6 +7,7 @@ from app.core.exceptions import (
     AuthenticationError,
     ConflictError,
     DomainError,
+    ExternalServiceError,
     NotFoundError,
     PermissionDeniedError,
     StaleRevisionError,
@@ -28,6 +29,7 @@ from app.storage.base import StorageObjectNotFoundError
         (ConflictError("Already exists"), 409),
         (StaleRevisionError(current_revision=5), 409),
         (TooManyRequestsError(retry_after_seconds=30), 429),
+        (ExternalServiceError("Provider down"), 503),
     ],
 )
 def test_domain_errors_are_mapped_to_http_responses(
@@ -87,7 +89,7 @@ def test_every_api_operation_documents_its_error_responses(settings: Settings) -
     schema = create_app(settings).openapi()
 
     for path, operations in schema["paths"].items():
-        if not path.startswith("/api/v1/") or path.startswith("/api/v1/auth/"):
+        if not path.startswith("/api/v1/") or path.startswith("/api/v1/auth/") or path == "/api/v1/features":
             continue
         for method, operation in operations.items():
             codes = operation["responses"].keys()

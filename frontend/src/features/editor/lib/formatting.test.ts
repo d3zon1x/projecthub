@@ -1,4 +1,10 @@
-import { insertLink, toggleWrap, type TextEdit } from './formatting';
+import {
+  insertLink,
+  toggleBlockFormat,
+  toggleCodeBlock,
+  toggleWrap,
+  type TextEdit,
+} from './formatting';
 
 function apply(doc: string, edit: TextEdit): string {
   return doc.slice(0, edit.from) + edit.insert + doc.slice(edit.to);
@@ -42,5 +48,33 @@ describe('insertLink', () => {
 
   it('adds placeholder text without a selection', () => {
     expect(apply('', insertLink('', 0, 0))).toBe('[link text](url)');
+  });
+});
+
+describe('toggleBlockFormat', () => {
+  it('turns the selected lines into a numbered list and back', () => {
+    const doc = 'Intro\nfirst\nsecond\nEnd';
+    const from = doc.indexOf('irst');
+    const to = doc.indexOf('second') + 3;
+
+    const listed = toggleBlockFormat(doc, from, to, 'numbered');
+    expect(listed).toMatchObject({ from: 6, to: 18, insert: '1. first\n2. second' });
+
+    const next = `Intro\n${listed.insert}\nEnd`;
+    expect(toggleBlockFormat(next, 7, 12, 'numbered').insert).toBe('first');
+  });
+
+  it('replaces another block prefix', () => {
+    expect(toggleBlockFormat('- Setup', 3, 3, 'h2').insert).toBe('## Setup');
+    expect(toggleBlockFormat('## Setup', 0, 0, 'h2').insert).toBe('Setup');
+    expect(toggleBlockFormat('a\nb', 0, 3, 'quote').insert).toBe('> a\n> b');
+  });
+});
+
+describe('toggleCodeBlock', () => {
+  it('fences the selected lines and removes the fence again', () => {
+    const fenced = toggleCodeBlock('run\nit', 0, 6);
+    expect(fenced.insert).toBe('```\nrun\nit\n```');
+    expect(toggleCodeBlock(fenced.insert, 0, fenced.insert.length).insert).toBe('run\nit');
   });
 });

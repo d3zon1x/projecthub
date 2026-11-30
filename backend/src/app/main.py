@@ -7,8 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
+from app.api.ai import router as ai_router
 from app.api.attachments import router as attachments_router
 from app.api.auth import router as auth_router
+from app.api.features import router as features_router
 from app.api.health import router as health_router
 from app.api.markdown import router as markdown_router
 from app.api.page_versions import router as page_versions_router
@@ -22,6 +24,7 @@ from app.core.exceptions import (
     AuthenticationError,
     ConflictError,
     DomainError,
+    ExternalServiceError,
     NotFoundError,
     PayloadTooLargeError,
     PermissionDeniedError,
@@ -30,6 +33,8 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.core.rate_limit import RateLimiter
+from app.llm.base import LLMClient
+from app.llm.openai_compatible import OpenAICompatibleClient
 from app.storage.base import StorageBackend
 from app.storage.memory import InMemoryStorage
 from app.storage.s3 import S3Storage
@@ -46,6 +51,7 @@ ERROR_STATUS_CODES: dict[type[DomainError], int] = {
     PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     UnsupportedMediaTypeError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
     TooManyRequestsError: status.HTTP_429_TOO_MANY_REQUESTS,
+    ExternalServiceError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 ExceptionHandler = Callable[[Request, Exception], Awaitable[JSONResponse]]
@@ -95,6 +101,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
 def _build_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_V1_PREFIX)
     api_router.include_router(auth_router)
+    api_router.include_router(features_router)
     api_router.include_router(projects_router)
     api_router.include_router(markdown_router)
     api_router.include_router(pages_router)
@@ -102,10 +109,12 @@ def _build_api_router() -> APIRouter:
     api_router.include_router(attachments_router)
     api_router.include_router(shares_router)
     api_router.include_router(public_shares_router)
+    api_router.include_router(ai_router)
     return api_router
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, llm_client: LLMClient | None = None) -> FastAPI:
+    """Build the app. ``llm_client`` replaces the provider client (tests); without it, AI needs ``LLM_API_KEY``."""
     resolved_settings = settings or get_settings()
 
     @asynccontextmanager
@@ -113,13 +122,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db_manager = DatabaseManager.from_settings(resolved_settings)
         app.state.db_manager = db_manager
         app.state.storage = create_storage(resolved_settings)
+        provider = None
+        if llm_client is None and resolved_settings.llm_api_key is not None and resolved_settings.llm_model:
+            provider = OpenAICompatibleClient.create(
+                base_url=resolved_settings.llm_base_url,
+                api_key=resolved_settings.llm_api_key.get_secret_value(),
+                model=resolved_settings.llm_model,
+            )
+            app.state.llm_client = provider
         try:
             yield
         finally:
+            if provider is not None:
+                await provider.close()
             db_manager.close()
 
     app = FastAPI(title=resolved_settings.app_name, version="0.1.0", lifespan=lifespan)
     app.state.settings = resolved_settings
+    app.state.llm_client = llm_client
+    app.state.ai_rate_limiter = RateLimiter(limit=resolved_settings.ai_requests_per_minute, window_seconds=60)
     app.state.public_share_rate_limiter = RateLimiter(
         limit=resolved_settings.public_share_requests_per_minute,
         window_seconds=60,

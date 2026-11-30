@@ -28,3 +28,14 @@ export type CreatedShareLink = Schemas['CreatedShareLinkResponse'];
 export type ShareLinkCreateRequest = Schemas['ShareLinkCreateRequest'];
 export type SharedPage = Schemas['SharedPageResponse'];
 export type SharedPageSummary = Schemas['SharedPageSummaryResponse'];
+
+export type Features = Schemas['FeaturesResponse'];
+export type AiRequest =
+  | Schemas['RewriteRequest']
+  | Schemas['ChangeToneRequest']
+  | Schemas['TranslateRequest']
+  | Schemas['CustomRequest']
+  | Schemas['FormatRequest'];
+export type AiTone = Schemas['ToneOptions']['tone'];
+export type FormatOptions = Schemas['FormatOptions'];
+export type FormatElement = Schemas['FormatOptions']['elements'][number];

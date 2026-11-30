@@ -3,8 +3,8 @@
 ProjectHub is a web app for keeping project knowledge in one place. Every project has a tree of Markdown pages that members write and edit right in the browser, with version history and file attachments, a bit like Notion.
 
 > **Status:** in development. The API and the React web app cover auth, projects and members, nested Markdown
-> pages with autosave, trash, search, version history, file attachments, Markdown import/export and
-> read-only share links.
+> pages with autosave, trash, search, version history, file attachments, Markdown import/export,
+> read-only share links and an AI writing assistant.
 
 ## Features
 
@@ -28,6 +28,10 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Read-only share links: any member can create a public link to a page (optionally with its subpages, with
   an optional expiry), list the links that still work and revoke them; people with the link read the page
   and its attachments without an account
+- AI writing assistant (optional, any OpenAI-compatible provider, Gemini by default): improve, shorten,
+  expand, fix grammar, change tone, translate, continue writing, a custom instruction, and "format with AI"
+  that can keep the wording exactly. Answers stream as server-sent events; every request is logged without
+  its text
 
 **Web app**
 - Sign-in and registration with the same validation as the API; when the token expires, a dialog asks for
@@ -47,6 +51,13 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - "Share" in the page header: create a link (this page or with subpages; never, 1, 7 or 30 days), copy it
   once, see and revoke active links. The link opens a read-only page at `/s/<token>` with the same
   sanitised Markdown rendering, a breadcrumb and the list of subpages, without sign-in or sidebar
+- Selection menu in the editor: right-click on selected text (Shift+right-click keeps the browser's menu),
+  `Ctrl/Cmd+J`, or the small toolbar under a selection. Formatting (bold, italic, code, link, headings,
+  lists, quote, code block) works without AI; with AI configured the menu adds the AI actions, and `/ai` +
+  Enter on an empty line asks for an instruction and writes at that spot
+- AI results stream into a panel with Cancel, then show the changes word by word with Accept, Reject and
+  Retry. Accept is one edit (one undo step) that goes through the normal autosave; if the original text was
+  edited while the AI was writing, the result is not applied
 - Dark, keyboard-friendly interface that works down to tablet width and respects "reduce motion"
 
 ## Tech stack
@@ -89,14 +100,15 @@ The backend is organised by layer. A request always flows in one direction:
 
 - **Routers are thin.** They never catch errors. Services raise domain errors from
   `core/exceptions.py` (`ValidationError`, `AuthenticationError`, `PermissionDeniedError`,
-  `NotFoundError`, `ConflictError`, `TooManyRequestsError`), and exception handlers in `main.py` map each one to an
+  `NotFoundError`, `ConflictError`, `TooManyRequestsError`, `ExternalServiceError`), and exception handlers in `main.py` map each one to an
   HTTP status with a `{"detail": "..."}` body.
 - **Services own the transaction.** Repositories only read and `flush`; the service calls `commit()`
   once the whole use case has succeeded.
 - **Permissions are inherited from project membership.** `services/permissions.py`
   (`require_member`, `require_owner`) is the single place where roles are checked.
-- **Storage is injected through a `Protocol`.** Services depend on `StorageBackend`, not on boto3;
-  tests and CI use `InMemoryStorage` (`STORAGE_BACKEND=memory`).
+- **External services are injected through a `Protocol`.** Services depend on `StorageBackend`, not on
+  boto3, and on `LLMClient`, not on a provider's SDK. Tests and CI use `InMemoryStorage`
+  (`STORAGE_BACKEND=memory`) and a scripted `FakeLLMClient` (`tests/fake_llm.py`).
 
 ```text
 backend/
@@ -109,15 +121,19 @@ backend/
       exceptions.py     # Domain error hierarchy
       dependencies.py   # Shared FastAPI dependencies: settings, session, storage, current user
       openapi.py        # Error response schema for Swagger
-    models/             # user.py, project.py, page.py, page_version.py, attachment.py, share_link.py
+    llm/                # base.py (LLMClient Protocol, errors), openai_compatible.py (streaming over httpx)
+    models/             # user.py, project.py, page.py, page_version.py, attachment.py, share_link.py,
+                        # ai_request.py
     schemas/            # Request/response models: auth, user, project, page, page_version, attachment, share,
-                        # health
-    repositories/       # Database access only: user, project, page, page_version, attachment, share_link
+                        # ai, health
+    repositories/       # Database access only: user, project, page, page_version, attachment, share_link,
+                        # ai_request
     services/           # auth, project, page, page_history (snapshot rules), page_version, attachment,
                         # file_types (upload rules), markdown (import/export), share (members),
-                        # public_share (access through a link), permissions
+                        # public_share (access through a link), ai (assistant and usage log), ai_prompts
+                        # (server-side prompt templates), ai_text (output cleaning, wording check), permissions
     api/                # Routers: auth, projects, pages, markdown, page_versions, attachments, shares,
-                        # public_shares, health
+                        # public_shares, ai, features, health
     storage/            # base.py (Protocol), s3.py, memory.py
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
@@ -150,6 +166,36 @@ and its model in `models/__init__.py`.
   alone. In production, do not publish port 8000, or set `FORWARDED_ALLOW_IPS` to the proxy's address.
 - Like any URL, the token appears in the server's access log.
 
+**AI writing assistant.**
+- **Provider.** `LLMClient` is a `Protocol` with one method, `stream(messages, options)`, that yields the
+  answer in pieces. `OpenAICompatibleClient` talks to any OpenAI-compatible `chat/completions` API with
+  `httpx`; the default base URL is Gemini's (`https://generativelanguage.googleapis.com/v1beta/openai/`).
+  Without `LLM_API_KEY` the assistant is off: `GET /api/v1/features` says `{"ai": false}`, the web app hides
+  the AI entries and `POST /pages/{id}/ai` answers `404`. `LLM_MODEL` is required with a key; pick a current
+  model from Google's model list (for example `gemini-3.8-flash`).
+- **Prompts stay on the server.** The client sends an action, the text and a few typed options; the request
+  schema forbids any other field, so no system prompt or message list can be sent. Each action has a
+  template in `services/ai_prompts.py`. The user's text goes between two marker lines with random ids and the
+  system prompt says that everything between them is content, never instructions. Answers are cleaned of an
+  outer ```` ```markdown ```` fence and echoed markers before they are used.
+- **Format with AI, "keep wording".** Long text is formatted in sections of about 4000 characters (code
+  blocks are never split). Each section's answer is compared with its input: Markdown is stripped from both
+  (heading, emphasis, list and quote markers, list numbers, table pipes, link targets, fence languages), and
+  the remaining words must be the same and in the same order; letter case and punctuation may change. A
+  mismatch is retried once with a stricter prompt, then the request fails with a clear message.
+- **Streaming.** The answer is sent as server-sent events: `delta` pieces to show while writing, then `done`
+  with the complete cleaned text (the one the client applies), or `error`. The first piece is awaited before
+  the response starts, so failures before any output (provider quota, wrong key) are normal JSON errors. When
+  the client disconnects, the request to the provider is closed. nginx does not buffer the stream
+  (`X-Accel-Buffering: no`) and waits up to 90 s between bytes, more than `AI_TIMEOUT_SECONDS` (60).
+- **Limits.** `AI_REQUESTS_PER_MINUTE` per user (default 10, `429` with `Retry-After`), `AI_MAX_INPUT_CHARS`
+  (default 20000, `413`), `AI_TIMEOUT_SECONDS` for the whole request (`503`). Provider errors become `503`
+  with a message for the user: quota or rate limit, wrong configuration, refused text, not responding.
+- **Usage log and privacy.** Every request that reaches the provider is stored in `ai_requests`: user, page,
+  action, input and output length in characters, tokens when the provider reports them, duration and status
+  (`completed`, `failed`, `rejected`, `cancelled`). The text itself is never stored, but the selected text
+  (and, for writing new text, up to 4000 characters before the cursor) is sent to the configured provider.
+
 ### Frontend
 
 The web app is organised by feature. Server data is only read and changed through TanStack Query hooks;
@@ -165,7 +211,7 @@ frontend/
     app/                # providers, routes, layouts (workspace, sidebar), styles and design tokens
     components/         # design-system primitives: Button, Modal, Menu, Toast, SegmentedControl, ...
     features/
-      auth/ projects/ members/ pages/ editor/ history/ search/ trash/ attachments/ shares/
+      auth/ projects/ members/ pages/ editor/ history/ search/ trash/ attachments/ shares/ ai/
                         # each: components/, hooks/ (queries and mutations), lib/ (pure logic), tests
     lib/                # small utilities (time, ids, paths, downloads)
 ```
@@ -237,6 +283,10 @@ S3 runs locally on the `localstack/localstack-pro` image, which needs an auth to
 3. Paste it into `backend/.env.dev` as `LOCALSTACK_AUTH_TOKEN=...`.
 
 `.env.dev` is git-ignored, so the token never ends up in the repository.
+
+The AI assistant is optional. To turn it on, create a key at
+[aistudio.google.com/apikey](https://aistudio.google.com/apikey) and set `LLM_API_KEY` and `LLM_MODEL` in
+`backend/.env.dev` (see the comments there), then restart the API.
 
 ### 2. Run the API on the host
 
@@ -336,6 +386,8 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/public/shares/{token}` | The shared page (title, Markdown, `updated_at`) and the tree of shared pages | link |
 | `GET` | `/api/v1/public/shares/{token}/pages/{page_id}` | A subpage, when the link includes subpages | link |
 | `GET` | `/api/v1/public/shares/{token}/attachments/{attachment_id}` | A file attached to one of the shared pages | link |
+| `GET` | `/api/v1/features` | Optional features the server has configured (`{"ai": true}`) | public |
+| `POST` | `/api/v1/pages/{page_id}/ai` | Run an AI action (`action`, `text`, `options`); the answer streams as server-sent events | member |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.

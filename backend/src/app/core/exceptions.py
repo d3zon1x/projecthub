@@ -51,8 +51,12 @@ class TooManyRequestsError(DomainError):
     """The caller sent too many requests; ``Retry-After`` says when to try again (429)."""
 
     def __init__(self, retry_after_seconds: int) -> None:
-        super().__init__("Too many requests. Try again later.")
+        super().__init__("Too many requests. Try again later.", retry_after_seconds=retry_after_seconds)
         self.headers = {"Retry-After": str(retry_after_seconds)}
+
+
+class ExternalServiceError(DomainError):
+    """A service the API depends on (such as the AI provider) failed or is not available (503)."""
 
 
 class StaleRevisionError(ConflictError):

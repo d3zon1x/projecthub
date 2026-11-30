@@ -36,3 +36,21 @@ def test_production_accepts_private_secret() -> None:
     settings = Settings(_env_file=None, app_env="prod", database_url=DATABASE_URL, jwt_secret=STRONG_SECRET)
 
     assert settings.jwt_secret == STRONG_SECRET
+
+
+def test_llm_model_is_required_with_an_api_key() -> None:
+    with pytest.raises(ValidationError, match="LLM_MODEL"):
+        Settings(_env_file=None, database_url=DATABASE_URL, jwt_secret=STRONG_SECRET, llm_api_key="key")
+
+
+def test_empty_llm_values_mean_ai_is_off() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url=DATABASE_URL,
+        jwt_secret=STRONG_SECRET,
+        llm_api_key="",
+        llm_model="",
+    )
+
+    assert settings.llm_api_key is None
+    assert settings.llm_model is None

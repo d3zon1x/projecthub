@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export const Menu = DropdownMenu.Root;
@@ -37,6 +37,11 @@ interface MenuItemProps {
   onSelect?: () => void;
 }
 
+const itemClasses = clsx(
+  'flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-base outline-none select-none',
+  'data-disabled:opacity-50 data-highlighted:bg-hover data-[state=open]:bg-hover',
+);
+
 export function MenuItem({
   children,
   icon: Icon,
@@ -48,11 +53,7 @@ export function MenuItem({
     <DropdownMenu.Item
       disabled={disabled}
       onSelect={onSelect}
-      className={clsx(
-        'flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-base outline-none select-none',
-        'data-disabled:opacity-50 data-highlighted:bg-hover',
-        tone === 'danger' ? 'text-danger' : 'text-text',
-      )}
+      className={clsx(itemClasses, tone === 'danger' ? 'text-danger' : 'text-text')}
     >
       {Icon && <Icon aria-hidden className="size-4 shrink-0 text-current opacity-80" />}
       <span className="truncate">{children}</span>
@@ -70,4 +71,36 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 
 export function MenuSeparator() {
   return <DropdownMenu.Separator className="my-1 h-px bg-border" />;
+}
+
+export const MenuSub = DropdownMenu.Sub;
+
+interface MenuSubTriggerProps {
+  children: ReactNode;
+  icon?: LucideIcon;
+  disabled?: boolean;
+}
+
+/** An item that opens a submenu (with the right arrow key, Enter, or by hovering). */
+export function MenuSubTrigger({ children, icon: Icon, disabled }: MenuSubTriggerProps) {
+  return (
+    <DropdownMenu.SubTrigger disabled={disabled} className={clsx(itemClasses, 'text-text')}>
+      {Icon && <Icon aria-hidden className="size-4 shrink-0 text-current opacity-80" />}
+      <span className="flex-1 truncate">{children}</span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-text-faint" />
+    </DropdownMenu.SubTrigger>
+  );
+}
+
+export function MenuSubContent({ children }: { children: ReactNode }) {
+  return (
+    <DropdownMenu.Portal>
+      <DropdownMenu.SubContent
+        sideOffset={4}
+        className="z-50 min-w-40 rounded-md border border-border-strong bg-raised p-1 shadow-float"
+      >
+        {children}
+      </DropdownMenu.SubContent>
+    </DropdownMenu.Portal>
+  );
 }

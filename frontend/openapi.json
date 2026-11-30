@@ -169,6 +169,28 @@
         }
       }
     },
+    "/api/v1/features": {
+      "get": {
+        "tags": [
+          "features"
+        ],
+        "summary": "Get Features",
+        "description": "Optional features this server has configured, so the web app can hide what is off. No sign-in needed.",
+        "operationId": "get_features_api_v1_features_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "get": {
         "tags": [
@@ -3025,6 +3047,163 @@
           }
         }
       }
+    },
+    "/api/v1/pages/{page_id}/ai": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Run Ai Action",
+        "description": "Run an AI action on the selected text. The client only picks the action; prompts live on the server.",
+        "operationId": "run_ai_action_api_v1_pages__page_id__ai_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RewriteRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChangeToneRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TranslateRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CustomRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FormatRequest"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "action",
+                  "mapping": {
+                    "improve": "#/components/schemas/RewriteRequest",
+                    "shorten": "#/components/schemas/RewriteRequest",
+                    "expand": "#/components/schemas/RewriteRequest",
+                    "fix_grammar": "#/components/schemas/RewriteRequest",
+                    "continue": "#/components/schemas/RewriteRequest",
+                    "change_tone": "#/components/schemas/ChangeToneRequest",
+                    "translate": "#/components/schemas/TranslateRequest",
+                    "custom": "#/components/schemas/CustomRequest",
+                    "format": "#/components/schemas/FormatRequest"
+                  }
+                },
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-sent events: delta*, then done or error",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3152,6 +3331,32 @@
         ],
         "title": "Body_upload_attachment_api_v1_pages__page_id__attachments_post"
       },
+      "ChangeToneRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "change_tone",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ToneOptions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text",
+          "options"
+        ],
+        "title": "ChangeToneRequest"
+      },
       "CreatedShareLinkResponse": {
         "properties": {
           "id": {
@@ -3213,6 +3418,59 @@
         ],
         "title": "CreatedShareLinkResponse"
       },
+      "CustomOptions": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Instruction",
+            "description": "What to do with the text"
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "insert"
+            ],
+            "title": "Placement",
+            "description": "replace: rewrite the text; insert: write new text after it (the text is context)",
+            "default": "replace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instruction"
+        ],
+        "title": "CustomOptions"
+      },
+      "CustomRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "custom",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          },
+          "options": {
+            "$ref": "#/components/schemas/CustomOptions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text",
+          "options"
+        ],
+        "title": "CustomRequest"
+      },
       "ErrorResponse": {
         "properties": {
           "detail": {
@@ -3225,6 +3483,96 @@
           "detail"
         ],
         "title": "ErrorResponse"
+      },
+      "FeaturesResponse": {
+        "properties": {
+          "ai": {
+            "type": "boolean",
+            "title": "Ai",
+            "description": "The AI writing assistant is configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai"
+        ],
+        "title": "FeaturesResponse"
+      },
+      "FormatElement": {
+        "type": "string",
+        "enum": [
+          "headings",
+          "lists",
+          "code_blocks",
+          "tables",
+          "quotes",
+          "emphasis"
+        ],
+        "title": "FormatElement"
+      },
+      "FormatMode": {
+        "type": "string",
+        "enum": [
+          "keep_wording",
+          "allow_edits"
+        ],
+        "title": "FormatMode"
+      },
+      "FormatOptions": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/FormatMode"
+          },
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/FormatElement"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Elements",
+            "description": "Markdown elements the result may use"
+          },
+          "top_heading_level": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Top Heading Level",
+            "default": 2
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "elements"
+        ],
+        "title": "FormatOptions"
+      },
+      "FormatRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "format",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          },
+          "options": {
+            "$ref": "#/components/schemas/FormatOptions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text",
+          "options"
+        ],
+        "title": "FormatRequest"
       },
       "HTTPValidationError": {
         "properties": {
@@ -3831,6 +4179,34 @@
         ],
         "title": "RevisionConflictResponse"
       },
+      "RewriteRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "improve",
+              "shorten",
+              "expand",
+              "fix_grammar",
+              "continue"
+            ],
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text"
+        ],
+        "title": "RewriteRequest"
+      },
       "ShareLinkCreateRequest": {
         "properties": {
           "include_subpages": {
@@ -4026,6 +4402,71 @@
           "expires_in"
         ],
         "title": "TokenResponse"
+      },
+      "Tone": {
+        "type": "string",
+        "enum": [
+          "formal",
+          "casual",
+          "concise"
+        ],
+        "title": "Tone"
+      },
+      "ToneOptions": {
+        "properties": {
+          "tone": {
+            "$ref": "#/components/schemas/Tone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tone"
+        ],
+        "title": "ToneOptions"
+      },
+      "TranslateOptions": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Language",
+            "description": "Target language, e.g. “German”"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "TranslateOptions"
+      },
+      "TranslateRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "translate",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          },
+          "options": {
+            "$ref": "#/components/schemas/TranslateOptions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text",
+          "options"
+        ],
+        "title": "TranslateRequest"
       },
       "TrashedPageResponse": {
         "properties": {
