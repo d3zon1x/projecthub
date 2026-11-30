@@ -44,10 +44,10 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Read-only share links: any member can create a public link to a page (optionally with its subpages, with
   an optional expiry), list the links that still work and revoke them; people with the link read the page
   and its attachments without an account
-- AI writing assistant (optional, any OpenAI-compatible provider, Gemini by default): improve, shorten,
-  expand, fix grammar, change tone, translate, continue writing, a custom instruction, and "format with AI"
-  that can keep the wording exactly. Answers stream as server-sent events; every request is logged without
-  its text
+- AI writing assistant (optional, any OpenAI-compatible provider such as Gemini or Groq): improve, shorten,
+  expand, fix grammar, change tone, translate, summarize, continue writing, a custom instruction, "format
+  with AI" that can keep the wording exactly, and a draft for a new subpage. Answers stream as server-sent
+  events; every request is logged without its text
 
 **Web app**
 - Account pages: sign in (login or email), sign up, forgot password, reset password, check your email,
@@ -257,15 +257,31 @@ and its model in `models/__init__.py`.
 **AI writing assistant.**
 - **Provider.** `LLMClient` is a `Protocol` with one method, `stream(messages, options)`, that yields the
   answer in pieces. `OpenAICompatibleClient` talks to any OpenAI-compatible `chat/completions` API with
-  `httpx`; the default base URL is Gemini's (`https://generativelanguage.googleapis.com/v1beta/openai/`).
+  `httpx`; tests use `FakeLLMClient` with scripted answers and errors. Settings (checked at startup):
+
+  | Variable | Meaning |
+  |---|---|
+  | `LLM_API_KEY` | Provider key; empty turns AI off |
+  | `LLM_BASE_URL` | Gemini `https://generativelanguage.googleapis.com/v1beta/openai/` (default) or Groq `https://api.groq.com/openai/v1/` |
+  | `LLM_MODEL` | Required with a key, e.g. a current model from Google's or Groq's model list |
+  | `AI_REQUESTS_PER_MINUTE`, `AI_MAX_INPUT_CHARS`, `AI_TIMEOUT_SECONDS` | Limits, see below |
+
   Without `LLM_API_KEY` the assistant is off: `GET /api/v1/features` says `{"ai": false}`, the web app hides
-  the AI entries and `POST /pages/{id}/ai` answers `404`. `LLM_MODEL` is required with a key; pick a current
-  model from Google's model list (for example `gemini-3.8-flash`).
-- **Prompts stay on the server.** The client sends an action, the text and a few typed options; the request
-  schema forbids any other field, so no system prompt or message list can be sent. Each action has a
-  template in `services/ai_prompts.py`. The user's text goes between two marker lines with random ids and the
-  system prompt says that everything between them is content, never instructions. Answers are cleaned of an
-  outer ```` ```markdown ```` fence and echoed markers before they are used.
+  the AI entries and `POST /pages/{id}/ai` answers `503` "AI is not configured on this server".
+- **Actions.** `improve`, `shorten`, `expand`, `fix_grammar`, `change_tone` (`options.tone`: `formal`,
+  `casual`, `concise`), `translate` (`options.language`), `summarize`, `continue`, `custom` (requires
+  `instruction`; `options.placement` `replace` or `insert`), `format` (see below) and `generate_page`
+  (requires `instruction`; `text` is the parent page as optional context). `generate_page` answers with the
+  Markdown of a new page, starting with a `#` title line, and creates nothing; the client decides whether to
+  save it as a subpage.
+- **Prompts stay on the server.** The client sends an action, the text, an optional `instruction` (up to 500
+  characters, only for `custom` and `generate_page`) and a few typed options; the request schema forbids any
+  other field, so no system prompt or message list can be sent. Each action has a template in
+  `services/ai_prompts.py`, and the system prompt never contains anything the client typed: the instruction
+  and a translation's target language go into the user message. The user's text goes between two marker
+  lines with random ids and the system prompt says that everything between them is content, never
+  instructions. Answers are cleaned of an outer ```` ```markdown ```` fence and echoed markers before they
+  are used.
 - **Format with AI, "keep wording".** Long text is formatted in sections of about 4000 characters (code
   blocks are never split). Each section's answer is compared with its input: Markdown is stripped from both
   (heading, emphasis, list and quote markers, list numbers, table pipes, link targets, fence languages), and
@@ -281,8 +297,11 @@ and its model in `models/__init__.py`.
   with a message for the user: quota or rate limit, wrong configuration, refused text, not responding.
 - **Usage log and privacy.** Every request that reaches the provider is stored in `ai_requests`: user, page,
   action, input and output length in characters, tokens when the provider reports them, duration and status
-  (`completed`, `failed`, `rejected`, `cancelled`). The text itself is never stored, but the selected text
-  (and, for writing new text, up to 4000 characters before the cursor) is sent to the configured provider.
+  (`completed`, `failed`, `rejected`, `cancelled`). The text itself is never stored in the database.
+- **What reaches the provider.** The action's prompt, the selected text (for writing new text in the
+  editor, up to 4000 characters before the cursor), and the instruction or target language if there is one.
+  Free tiers of providers such as Gemini and Groq may keep this input and use it to improve their models, so
+  do not put sensitive or personal data into pages you use with AI in demos.
 
 ### Frontend
 
@@ -546,7 +565,7 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/pages/{page_id}/export.pdf?include_subpages=false` | The page (and its subpages) as a PDF; 10 per minute | member |
 | `GET` | `/api/v1/public/shares/{token}/export.pdf?page_id=&include_subpages=` | A shared page as a PDF, without the project name | link |
 | `GET` | `/api/v1/features` | Optional features the server has configured (`{"ai": true}`) | public |
-| `POST` | `/api/v1/pages/{page_id}/ai` | Run an AI action (`action`, `text`, `options`); the answer streams as server-sent events | member |
+| `POST` | `/api/v1/pages/{page_id}/ai` | Run an AI action (`action`, `text`, `instruction`, `options`); the answer streams as server-sent events; `503` when AI is not configured | member |
 
 Errors use the standard FastAPI format: `{"detail": "..."}`. A revision conflict also includes
 `current_revision`, so the client can reload the page and retry.
