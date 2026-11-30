@@ -30,13 +30,13 @@ function TreeFromCache() {
   return pages.data ? <PageTree projectId={1} pages={pages.data} /> : null;
 }
 
-function renderTree() {
+function renderTree(path = '/projects/1/pages/3') {
   return renderApp(
     [
       { path: '/projects/1/pages/:pageId', element: <TreeFromCache /> },
       { path: '/projects/1', element: <TreeFromCache /> },
     ],
-    { path: '/projects/1/pages/3' },
+    { path },
   );
 }
 
@@ -70,6 +70,23 @@ describe('PageTree', () => {
 
     expect(rowTitles()).toEqual(['Guide', 'Setup', 'Notes']);
     expect(localStorage.getItem('projecthub.expanded.1')).toBe('[1]');
+  });
+
+  it('opens the parents of the active page once, and lets the user collapse them again', async () => {
+    const user = userEvent.setup();
+    mockApi(listPages);
+    renderTree('/projects/1/pages/2');
+
+    expect(await screen.findByRole('link', { name: 'Setup' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(rowTitles()).toEqual(['Guide', 'Setup', 'Notes']);
+
+    await user.click(screen.getByRole('button', { name: 'Collapse Guide' }));
+
+    expect(rowTitles()).toEqual(['Guide', 'Notes']);
+    expect(localStorage.getItem('projecthub.expanded.1')).toBe('[]');
   });
 
   it('moves a page with the Move dialog, where its own subtree is not offered', async () => {

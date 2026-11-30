@@ -10,7 +10,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import type { PageSummary } from '@/api/types';
@@ -67,9 +67,12 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
     ? projectDrop(rows, drag.activeId, drag.overId, drag.offsetX, TREE_INDENT)
     : null;
 
-  // Keep the open page visible: expand its ancestors whenever it changes.
+  // Show the open page: expand its ancestors once when it becomes active. Later the user may
+  // collapse them again, so this must not run on every render or toggle.
+  const expandedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (activePageId === null) return;
+    if (activePageId === null || expandedFor.current === activePageId) return;
+    expandedFor.current = activePageId;
     expand(ancestorsOf(pages, activePageId).map((page) => page.id));
   }, [activePageId, pages, expand]);
 

@@ -11,11 +11,13 @@ export function useExpandedPages(projectId: number) {
   const storageKey = `projecthub.expanded.${projectId}`;
   const [expanded, setExpanded] = useState(() => new Set(readStored(storageKey, isIdList, [])));
 
+  /** Apply `change` to a copy; returns the same set (no re-render) when nothing changed. */
   const update = useCallback(
     (change: (next: Set<number>) => void) => {
       setExpanded((current) => {
         const next = new Set(current);
         change(next);
+        if (next.size === current.size && [...next].every((id) => current.has(id))) return current;
         writeStored(storageKey, [...next]);
         return next;
       });
@@ -34,12 +36,11 @@ export function useExpandedPages(projectId: number) {
 
   const expand = useCallback(
     (pageIds: readonly number[]) => {
-      if (pageIds.every((id) => expanded.has(id))) return;
       update((next) => {
         pageIds.forEach((id) => next.add(id));
       });
     },
-    [expanded, update],
+    [update],
   );
 
   return { expanded, toggle, expand };
