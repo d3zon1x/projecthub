@@ -137,6 +137,8 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Smoke-test the frontend image (non-root, security headers, SPA fallback)
+        # The workflow runs steps in backend/ by default; the image is built from the repository root.
+        working-directory: .
         run: |
           docker build -t projecthub-frontend:ci frontend
           docker run -d --name web --add-host api:127.0.0.1 -p 8080:8080 projecthub-frontend:ci
