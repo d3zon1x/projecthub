@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { AttachmentImage } from '@/features/attachments/components/AttachmentImage';
 import { AttachmentLink } from '@/features/attachments/components/AttachmentLink';
 import { attachmentIdFromUrl } from '@/features/attachments/lib/attachmentUrl';
+import { isExternalLink } from '@/lib/links';
 
 /**
  * remark-gfm already prefixes every id it derives from user text (footnotes) with `user-content-`,
@@ -50,7 +51,7 @@ const components: Components = {
         </a>
       );
     }
-    const external = href !== undefined && /^https?:\/\//i.test(href);
+    const external = isExternalLink(href);
     return (
       <a
         {...attributes}

@@ -43,13 +43,23 @@ describe('MarkdownPreview', () => {
     expect(document.querySelector('img[src^="javascript"]')).toBeNull();
   });
 
-  it('opens external links in a new tab without leaking the opener', () => {
-    renderMarkdown('[docs](https://example.com)');
+  it.each(['https://example.com', '//evil.example/path'])(
+    'opens the external link %j in a new tab without leaking the opener',
+    (href) => {
+      renderMarkdown(`[docs](${href})`);
 
-    expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute(
-      'rel',
-      'noopener noreferrer nofollow',
-    );
+      const link = screen.getByRole('link', { name: 'docs' });
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+    },
+  );
+
+  it('keeps links inside the app in the same tab', () => {
+    renderMarkdown('[setup](/projects/1/pages/2)');
+
+    const link = screen.getByRole('link', { name: 'setup' });
+    expect(link).not.toHaveAttribute('target');
+    expect(link).not.toHaveAttribute('rel');
   });
 
   it('links footnotes to targets that exist and scrolls to them in place', async () => {
