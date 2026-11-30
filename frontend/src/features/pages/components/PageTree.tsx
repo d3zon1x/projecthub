@@ -28,6 +28,8 @@ import {
   moveError,
   projectDrop,
   siblingIndex,
+  siblingMove,
+  siblingsOf,
   subtreeIds,
 } from '../lib/tree';
 import { MovePageDialog } from './MovePageDialog';
@@ -56,6 +58,19 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [movingPage, setMovingPage] = useState<PageSummary | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** Read out by screen readers after a move. */
+  const [announcement, setAnnouncement] = useState('');
+  const listRef = useRef<HTMLUListElement>(null);
+  /** The page whose link gets focus back after a keyboard move re-orders the list. */
+  const refocusPageId = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (refocusPageId.current === null) return;
+    const link = listRef.current?.querySelector<HTMLElement>(
+      `[data-page-id="${refocusPageId.current}"]`,
+    );
+    if (link && document.activeElement !== link) link.focus();
+  });
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const tree = useMemo(() => buildTree(pages), [pages]);
@@ -80,6 +95,16 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
     if (action === 'rename') setRenamingId(page.id);
     if (action === 'move') setMovingPage(page);
     if (action === 'export') exportPage.mutate(page.id);
+    if (action === 'move-up' || action === 'move-down') {
+      const direction = action === 'move-up' ? 'up' : 'down';
+      const target = siblingMove(pages, page.id, direction);
+      if (!target) {
+        setAnnouncement(`“${page.title}” is already ${direction === 'up' ? 'first' : 'last'}.`);
+        return;
+      }
+      refocusPageId.current = page.id;
+      move(page.id, target.parentId, target.position);
+    }
     if (action === 'add-child') {
       expand([page.id]);
       createPage.mutate(page.id, {
@@ -105,7 +130,24 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
       return;
     }
     if (parentId !== null) expand([parentId]);
-    movePage.mutate({ pageId, parentId, position });
+    const page = pages.find((item) => item.id === pageId);
+    const count = siblingsOf(pages, parentId, pageId).length + 1;
+    const parent = pages.find((item) => item.id === parentId);
+    const place =
+      page?.parent_id === parentId ? '' : parent ? ` in “${parent.title}”` : ' at the top level';
+    movePage.mutate(
+      { pageId, parentId, position },
+      {
+        onSettled: () => {
+          refocusPageId.current = null;
+        },
+        onSuccess: () => {
+          setAnnouncement(
+            `“${page?.title ?? 'Page'}” moved${place} to position ${Math.min(position, count - 1) + 1} of ${count}.`,
+          );
+        },
+      },
+    );
   };
 
   const handleDragStart = ({ active }: DragStartEvent) => {
@@ -145,7 +187,7 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
           items={rows.map((row) => row.page.id)}
           strategy={verticalListSortingStrategy}
         >
-          <ul aria-label="Pages" className="flex flex-col gap-px">
+          <ul ref={listRef} aria-label="Pages" className="flex flex-col gap-px">
             {rows.map((row) => (
               <PageTreeRow
                 key={row.page.id}
@@ -154,6 +196,8 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
                 active={row.page.id === activePageId}
                 expanded={expanded.has(row.page.id)}
                 renaming={row.page.id === renamingId}
+                canMoveUp={siblingMove(pages, row.page.id, 'up') !== null}
+                canMoveDown={siblingMove(pages, row.page.id, 'down') !== null}
                 onToggle={() => {
                   toggle(row.page.id);
                 }}
@@ -172,6 +216,9 @@ export function PageTree({ projectId, pages }: PageTreeProps) {
           </ul>
         </SortableContext>
       </DndContext>
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       {movingPage && (
         <MovePageDialog
           page={movingPage}

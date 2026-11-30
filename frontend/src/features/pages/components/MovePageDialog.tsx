@@ -6,7 +6,14 @@ import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { Modal } from '@/components/Modal';
 
-import { buildTree, flattenTree, moveError, subtreeIds } from '../lib/tree';
+import {
+  buildTree,
+  flattenTree,
+  moveError,
+  siblingIndex,
+  siblingsOf,
+  subtreeIds,
+} from '../lib/tree';
 import { TREE_INDENT } from './PageTreeRow';
 
 interface MovePageDialogProps {
@@ -18,9 +25,15 @@ interface MovePageDialogProps {
 
 const ROOT = 'root';
 
-/** Keyboard-friendly alternative to drag and drop: pick the new parent from a list of radio buttons. */
+const parentIdOf = (value: string) => (value === ROOT ? null : Number(value));
+
+/**
+ * Keyboard-friendly alternative to drag and drop: pick the new parent from a list of radio
+ * buttons and the place among its children from a select.
+ */
 export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDialogProps) {
   const [selected, setSelected] = useState<string>(String(page.parent_id ?? ROOT));
+  const [position, setPosition] = useState(() => siblingIndex(pages, page.id));
   const [error, setError] = useState<string | null>(null);
 
   const rows = useMemo(() => {
@@ -28,11 +41,22 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
     return flattenTree(buildTree(pages), everything);
   }, [pages]);
   const blocked = useMemo(() => subtreeIds(pages, page.id), [pages, page.id]);
+  const parentId = parentIdOf(selected);
+  const siblings = siblingsOf(pages, parentId, page.id);
+
+  const chooseParent = (value: string) => {
+    setSelected(value);
+    const newParent = parentIdOf(value);
+    setPosition(
+      newParent === page.parent_id
+        ? siblingIndex(pages, page.id)
+        : siblingsOf(pages, newParent, page.id).length,
+    );
+  };
 
   const handleSubmit = (event: SubmitEvent) => {
     event.preventDefault();
-    const parentId = selected === ROOT ? null : Number(selected);
-    if (parentId === page.parent_id) {
+    if (parentId === page.parent_id && position === siblingIndex(pages, page.id)) {
       onOpenChange(false);
       return;
     }
@@ -41,8 +65,7 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
       setError(problem);
       return;
     }
-    const lastPosition = pages.filter((item) => item.parent_id === parentId).length;
-    onMove(parentId, lastPosition);
+    onMove(parentId, position);
     onOpenChange(false);
   };
 
@@ -63,7 +86,7 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
         disabled={disabled}
         checked={selected === value}
         onChange={() => {
-          setSelected(value);
+          chooseParent(value);
         }}
         className="accent-accent"
       />
@@ -76,10 +99,10 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
       open
       onOpenChange={onOpenChange}
       title={`Move “${page.title || 'Untitled'}”`}
-      description="Choose the new parent. The page goes to the end of its new siblings."
+      description="Choose the new parent and where the page goes among its pages."
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <fieldset className="flex max-h-72 flex-col overflow-y-auto rounded-sm border border-border p-1">
+        <fieldset className="flex max-h-64 flex-col overflow-y-auto rounded-sm border border-border p-1">
           <legend className="sr-only">New parent</legend>
           {option(ROOT, 'Top level', 0, false)}
           {rows.map((row) =>
@@ -91,6 +114,24 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
             ),
           )}
         </fieldset>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-text-muted">Position</span>
+          <select
+            value={position}
+            onChange={(event) => {
+              setPosition(Number(event.target.value));
+            }}
+            className="h-8 rounded-sm border border-border-strong bg-bg px-2 text-base text-text focus-visible:border-accent focus-visible:outline-none"
+          >
+            <option value={0}>At the top</option>
+            {siblings.map((sibling, index) => (
+              <option key={sibling.id} value={index + 1}>
+                After “{sibling.title || 'Untitled'}”
+                {index === siblings.length - 1 ? ' (last)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
         <InlineError message={error} />
         <div className="flex justify-end gap-2">
           <Button

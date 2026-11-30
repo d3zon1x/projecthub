@@ -6,6 +6,8 @@ import {
   moveError,
   projectDrop,
   siblingIndex,
+  siblingMove,
+  siblingsOf,
   subtreeIds,
   type TreePage,
 } from './tree';
@@ -93,6 +95,28 @@ describe('siblingIndex', () => {
     expect(siblingIndex(withGap, 2)).toBe(1);
     expect(siblingIndex(pages, 3)).toBe(1);
     expect(siblingIndex(pages, 99)).toBe(-1);
+  });
+});
+
+describe('siblingMove', () => {
+  it('moves a page one place up or down among its siblings', () => {
+    expect(siblingMove(pages, 3, 'up')).toEqual({ parentId: 1, position: 0 });
+    expect(siblingMove(pages, 2, 'down')).toEqual({ parentId: 1, position: 1 });
+    expect(siblingMove(pages, 1, 'down')).toEqual({ parentId: null, position: 1 });
+  });
+
+  it('returns null at the ends and for unknown pages', () => {
+    expect(siblingMove(pages, 2, 'up')).toBeNull();
+    expect(siblingMove(pages, 3, 'down')).toBeNull();
+    expect(siblingMove(pages, 4, 'down')).toBeNull();
+    expect(siblingMove(pages, 99, 'up')).toBeNull();
+  });
+});
+
+describe('siblingsOf', () => {
+  it('lists the children of a parent in display order, without the excluded page', () => {
+    expect(siblingsOf(pages, 1).map((item) => item.id)).toEqual([2, 3]);
+    expect(siblingsOf(pages, null, 1).map((item) => item.id)).toEqual([5]);
   });
 });
 

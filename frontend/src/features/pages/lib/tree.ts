@@ -100,6 +100,32 @@ export function ancestorsOf<T extends TreePage>(pages: readonly T[], pageId: num
   return chain;
 }
 
+/** Children of `parentId` in display order, optionally without one page (the one being moved). */
+export function siblingsOf<T extends TreePage>(
+  pages: readonly T[],
+  parentId: number | null,
+  excludeId: number | null = null,
+): T[] {
+  return pages
+    .filter((page) => page.parent_id === parentId && page.id !== excludeId)
+    .sort(bySiblingOrder);
+}
+
+/** Where "Move up" / "Move down" puts a page; `null` when it is already first or last. */
+export function siblingMove(
+  pages: readonly TreePage[],
+  pageId: number,
+  direction: 'up' | 'down',
+): { parentId: number | null; position: number } | null {
+  const page = pages.find((item) => item.id === pageId);
+  if (!page) return null;
+  const index = siblingIndex(pages, pageId);
+  const position = direction === 'up' ? index - 1 : index + 1;
+  const lastPosition = siblingsOf(pages, page.parent_id, pageId).length;
+  if (position < 0 || position > lastPosition) return null;
+  return { parentId: page.parent_id, position };
+}
+
 /** Index of a page among its siblings in display order. */
 export function siblingIndex(pages: readonly TreePage[], pageId: number): number {
   const page = pages.find((item) => item.id === pageId);
@@ -133,9 +159,7 @@ export function applyMove<T extends TreePage>(
   const moving = pages.find((page) => page.id === pageId);
   if (!moving) return [...pages];
 
-  const siblingsOf = (parent: number | null) =>
-    pages.filter((page) => page.parent_id === parent && page.id !== pageId).sort(bySiblingOrder);
-  const newSiblings = siblingsOf(parentId);
+  const newSiblings = siblingsOf(pages, parentId, pageId);
   const index = Math.min(Math.max(position, 0), newSiblings.length);
   newSiblings.splice(index, 0, { ...moving, parent_id: parentId });
 
@@ -144,7 +168,7 @@ export function applyMove<T extends TreePage>(
     siblings.forEach((page, order) => updated.set(page.id, { ...page, position: order }));
   };
   renumber(newSiblings);
-  if (moving.parent_id !== parentId) renumber(siblingsOf(moving.parent_id));
+  if (moving.parent_id !== parentId) renumber(siblingsOf(pages, moving.parent_id, pageId));
 
   return pages.map((page) => updated.get(page.id) ?? page);
 }

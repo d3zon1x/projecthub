@@ -171,6 +171,91 @@ describe('PageTree', () => {
     expect(revisions).toEqual([4, 6]);
   });
 
+  it('reorders with Alt+Arrow keys, keeps focus and announces the new position', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      listPages,
+      route('PATCH', '/api/v1/pages/1/move', () => {
+        serverPages = applyMove(serverPages, 1, null, 1);
+        return jsonResponse(200, withContent(makePage(1, null, 1, 'Guide')));
+      }),
+    );
+    renderTree();
+
+    const guide = await screen.findByRole('link', { name: 'Guide' });
+    guide.focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+
+    await waitFor(() => {
+      expect(rowTitles()).toEqual(['Notes', 'Guide']);
+    });
+    expect(screen.getByRole('link', { name: 'Guide' })).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/pages/1/move',
+      expect.objectContaining({ body: JSON.stringify({ parent_id: null, position: 1 }) }),
+    );
+    expect(await screen.findByText('“Guide” moved to position 2 of 2.')).toBeInTheDocument();
+
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const moves = fetchMock.mock.calls.filter(([url]) => url === '/api/v1/pages/1/move');
+    expect(moves).toHaveLength(1);
+    expect(screen.getByText('“Guide” is already last.')).toBeInTheDocument();
+  });
+
+  it('offers Move up and Move down in the menu, disabled at the ends', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      listPages,
+      route('PATCH', '/api/v1/pages/3/move', () => {
+        serverPages = applyMove(serverPages, 3, null, 0);
+        return jsonResponse(200, withContent(makePage(3, null, 0, 'Notes')));
+      }),
+    );
+    renderTree();
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Notes' }));
+    expect(screen.getByRole('menuitem', { name: 'Move down' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.click(screen.getByRole('menuitem', { name: 'Move up' }));
+
+    await waitFor(() => {
+      expect(rowTitles()).toEqual(['Notes', 'Guide']);
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/pages/3/move',
+      expect.objectContaining({ body: JSON.stringify({ parent_id: null, position: 0 }) }),
+    );
+  });
+
+  it('lets the Move dialog choose the position among the new siblings', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      listPages,
+      route('PATCH', '/api/v1/pages/3/move', () => {
+        serverPages = applyMove(serverPages, 3, 1, 0);
+        return jsonResponse(200, withContent(makePage(3, 1, 0, 'Notes')));
+      }),
+    );
+    renderTree();
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Notes' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move “Notes”' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Guide' }));
+
+    const position = within(dialog).getByRole('combobox', { name: 'Position' });
+    expect(position).toHaveDisplayValue('After “Setup” (last)');
+    await user.selectOptions(position, 'At the top');
+    await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/pages/3/move',
+      expect.objectContaining({ body: JSON.stringify({ parent_id: 1, position: 0 }) }),
+    );
+  });
+
   it('cancels renaming with Escape without calling the API', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(listPages);

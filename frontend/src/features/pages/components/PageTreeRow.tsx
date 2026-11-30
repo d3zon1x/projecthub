@@ -2,6 +2,8 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { clsx } from 'clsx';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronRight,
   FileDown,
   FileText,
@@ -26,7 +28,8 @@ export const TREE_INDENT = 16;
 /** Same as the drag sensor's activation distance. */
 const DRAG_DISTANCE = 6;
 
-export type RowAction = 'add-child' | 'rename' | 'move' | 'export' | 'trash';
+export type RowAction =
+  'add-child' | 'rename' | 'move' | 'move-up' | 'move-down' | 'export' | 'trash';
 
 interface PageTreeRowProps {
   row: TreeRow<PageSummary>;
@@ -35,6 +38,8 @@ interface PageTreeRowProps {
   active: boolean;
   expanded: boolean;
   renaming: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   onToggle: () => void;
   onAction: (action: RowAction) => void;
   onRename: (title: string) => void;
@@ -47,6 +52,8 @@ export function PageTreeRow({
   active,
   expanded,
   renaming,
+  canMoveUp,
+  canMoveDown,
   onToggle,
   onAction,
   onRename,
@@ -116,10 +123,15 @@ export function PageTreeRow({
             onDoubleClick={() => {
               onAction('rename');
             }}
+            data-page-id={page.id}
+            aria-keyshortcuts="F2 Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={(event) => {
               if (event.key === 'F2') {
                 event.preventDefault();
                 onAction('rename');
+              } else if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                event.preventDefault();
+                onAction(event.key === 'ArrowUp' ? 'move-up' : 'move-down');
               }
             }}
             {...listeners}
@@ -154,6 +166,24 @@ export function PageTreeRow({
                   }}
                 >
                   Rename
+                </MenuItem>
+                <MenuItem
+                  icon={ArrowUp}
+                  disabled={!canMoveUp}
+                  onSelect={() => {
+                    onAction('move-up');
+                  }}
+                >
+                  Move up
+                </MenuItem>
+                <MenuItem
+                  icon={ArrowDown}
+                  disabled={!canMoveDown}
+                  onSelect={() => {
+                    onAction('move-down');
+                  }}
+                >
+                  Move down
                 </MenuItem>
                 <MenuItem
                   icon={FolderInput}
