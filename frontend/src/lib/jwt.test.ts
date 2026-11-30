@@ -1,4 +1,4 @@
-import { tokenExpiresAt } from './jwt';
+import { tokenExpiresAt, tokenUserId } from './jwt';
 
 function tokenWith(claims: object): string {
   const payload = btoa(JSON.stringify(claims))
@@ -17,5 +17,17 @@ describe('tokenExpiresAt', () => {
     expect(tokenExpiresAt('not-a-jwt')).toBeNull();
     expect(tokenExpiresAt('a.%%%.c')).toBeNull();
     expect(tokenExpiresAt(tokenWith({ sub: '1' }))).toBeNull();
+  });
+});
+
+describe('tokenUserId', () => {
+  it('reads the numeric user id from sub', () => {
+    expect(tokenUserId(tokenWith({ sub: '42', exp: 1 }))).toBe(42);
+  });
+
+  it('returns null for missing or malformed subjects', () => {
+    expect(tokenUserId(tokenWith({ exp: 1 }))).toBeNull();
+    expect(tokenUserId(tokenWith({ sub: 'alice' }))).toBeNull();
+    expect(tokenUserId('not-a-jwt')).toBeNull();
   });
 });

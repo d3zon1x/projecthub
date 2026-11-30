@@ -8,9 +8,12 @@ import type { AutosaveState } from '../lib/autosave';
 interface SaveStatusProps {
   state: AutosaveState;
   onRetry: () => void;
+  onCopy: () => void;
 }
 
-export function SaveStatus({ state, onRetry }: SaveStatusProps) {
+const linkButton = 'rounded-sm text-accent underline underline-offset-2 hover:brightness-110';
+
+export function SaveStatus({ state, onRetry, onCopy }: SaveStatusProps) {
   const base = 'flex items-center gap-1.5 text-sm whitespace-nowrap';
   let content;
 
@@ -46,15 +49,15 @@ export function SaveStatus({ state, onRetry }: SaveStatusProps) {
       const offline = state.error?.status === 0;
       const Icon = offline ? CloudOff : CircleAlert;
       content = (
-        <span className={clsx(base, 'text-danger')}>
+        <span className={clsx(base, 'text-danger')} title={state.error?.detail}>
           <Icon aria-hidden className="size-3.5" />
           {offline ? 'Offline' : 'Save failed'} –
-          <button
-            type="button"
-            onClick={onRetry}
-            className="rounded-sm text-accent underline underline-offset-2 hover:brightness-110"
-          >
+          <button type="button" onClick={onRetry} className={linkButton}>
             retry
+          </button>
+          ·
+          <button type="button" onClick={onCopy} className={linkButton}>
+            Copy text
           </button>
         </span>
       );

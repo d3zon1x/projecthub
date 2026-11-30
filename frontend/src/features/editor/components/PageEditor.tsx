@@ -19,6 +19,7 @@ import { UploadList } from '@/features/attachments/components/UploadList';
 import { useFileUploads, type UploadItem } from '@/features/attachments/hooks/useFileUploads';
 import { attachmentUrl } from '@/features/attachments/lib/attachmentUrl';
 import { attachmentMarkdown } from '@/features/attachments/lib/files';
+import { useCurrentUser } from '@/features/auth/hooks/useAuth';
 import { MemberAvatars } from '@/features/members/components/MemberAvatars';
 import { Breadcrumb } from '@/features/pages/components/Breadcrumb';
 import { useExportPage } from '@/features/pages/hooks/useMarkdownFiles';
@@ -28,15 +29,19 @@ import { isModKey, isShortcutBlocked } from '@/lib/dom';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 import { useAutosave } from '../hooks/useAutosave';
+import { useCopyDraft } from '../hooks/useCopyDraft';
+import type { DraftBackupRecord } from '../lib/draftBackup';
 import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
 import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
 import { ConflictDialog } from './ConflictDialog';
 import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
 import { PageDrawer, type DrawerTab } from './PageDrawer';
+import { RestoreDraftDialog } from './RestoreDraftDialog';
 import { SaveStatus } from './SaveStatus';
 import { StatusBar } from './StatusBar';
 import { TitleInput } from './TitleInput';
+import { UnsavedChangesGuard } from './UnsavedChangesGuard';
 
 const VIEW_MODES: readonly SegmentOption<ViewMode>[] = [
   { value: 'source', label: 'Source', icon: FileCode },
@@ -52,7 +57,16 @@ interface PageEditorProps {
 
 export function PageEditor({ page, isNew }: PageEditorProps) {
   const queryClient = useQueryClient();
-  const { controller, state } = useAutosave(page);
+  const { userId } = useCurrentUser();
+  const { controller, state, backup } = useAutosave(page, userId);
+  const copyDraft = useCopyDraft(() => controller.getDraft());
+  /** A draft on this device that differs from the server's text, offered for restoring once. */
+  const [unsavedDraft, setUnsavedDraft] = useState<DraftBackupRecord | null>(() => {
+    const stored = backup.read();
+    const differs =
+      stored !== null && (stored.title !== page.title || stored.content !== page.content_md);
+    return differs ? stored : null;
+  });
   const editorRef = useRef<EditorHandle>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const syncingPreview = useRef(false);
@@ -69,15 +83,25 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
   const project = useCurrentProject();
   useDocumentTitle(title.trim() || 'Untitled', project.name);
 
+  const showDraft = (title: string, content: string) => {
+    setTitle(title);
+    setContent(content);
+    editorRef.current?.setValue(content);
+  };
+
+  const restoreDraft = (draft: DraftBackupRecord) => {
+    setUnsavedDraft(null);
+    controller.restoreDraft({ title: draft.title, content: draft.content }, draft.baseRevision);
+    showDraft(draft.title, draft.content);
+  };
+
   const showServerVersion = (latest: Page) => {
     controller.reset(
       { title: latest.title, content: latest.content_md },
       latest.revision,
       Date.parse(latest.updated_at),
     );
-    setTitle(latest.title);
-    setContent(latest.content_md);
-    editorRef.current?.setValue(latest.content_md);
+    showDraft(latest.title, latest.content_md);
   };
 
   // Adopt newer versions that reach the cache from elsewhere (a rename in the tree, a restored
@@ -180,15 +204,6 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
     }
   };
 
-  const copyDraft = async () => {
-    try {
-      await navigator.clipboard.writeText(controller.getDraft().content);
-      toast.success('Your text is copied to the clipboard');
-    } catch {
-      toast.error('Copying failed. Select the text in the editor and copy it by hand.');
-    }
-  };
-
   /** Uploads show as a placeholder in the text until the file is stored, then become a link. */
   const uploadIntoText = (files: File[], position: number) => {
     let insertAt = position;
@@ -242,7 +257,11 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
         <div className="min-w-0 flex-1">
           <Breadcrumb projectId={page.project_id} pageId={page.id} title={title} />
         </div>
-        <SaveStatus state={state} onRetry={controller.retry.bind(controller)} />
+        <SaveStatus
+          state={state}
+          onRetry={controller.retry.bind(controller)}
+          onCopy={() => void copyDraft()}
+        />
         <MemberAvatars />
         <SegmentedControl
           label="View mode"
@@ -328,6 +347,22 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
         isSaved={state.status === 'saved'}
         onInsert={insertMarkdown}
       />
+
+      {unsavedDraft && (
+        <RestoreDraftDialog
+          draft={unsavedDraft}
+          serverRevision={page.revision}
+          onRestore={() => {
+            restoreDraft(unsavedDraft);
+          }}
+          onDiscard={() => {
+            setUnsavedDraft(null);
+            backup.clear();
+          }}
+        />
+      )}
+
+      <UnsavedChangesGuard controller={controller} enabled onCopy={() => void copyDraft()} />
 
       <ConflictDialog
         open={state.status === 'conflict'}

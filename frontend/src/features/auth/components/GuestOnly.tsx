@@ -8,7 +8,7 @@ import { redirectTarget } from '../lib/redirect';
  * them on to the page they originally wanted (or their projects).
  */
 export function GuestOnly() {
-  const { login } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
-  return login === null ? <Outlet /> : <Navigate to={redirectTarget(location.state)} replace />;
+  return user === null ? <Outlet /> : <Navigate to={redirectTarget(location.state)} replace />;
 }

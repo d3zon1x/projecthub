@@ -8,6 +8,7 @@ import { ApiError, isApiError } from '@/api/ApiError';
  * - Only one request is in flight; changes made meanwhile are sent right after it finishes.
  * - A `409` stops autosaving until the user resolves the conflict (`overwrite()` or `reset()`).
  * - Other failures wait for `retry()` or the next edit.
+ * - Every unsaved draft is also written to a local backup, which is cleared once the server has it.
  */
 
 export interface Draft {
@@ -34,6 +35,23 @@ export type SaveFunction = (draft: Draft, revision: number) => Promise<number>;
 
 export const AUTOSAVE_DELAY_MS = 1500;
 
+/** Where unsaved drafts are kept in case the page is left or the save never succeeds. */
+export interface DraftStore {
+  write: (draft: Draft, baseRevision: number) => void;
+  clear: () => void;
+}
+
+export interface AutosaveOptions {
+  save: SaveFunction;
+  /** The page as loaded from the server. */
+  initial: Draft;
+  revision: number;
+  savedAt: number;
+  backup: DraftStore;
+  now?: () => number;
+  delayMs?: number;
+}
+
 function sameDraft(a: Draft, b: Draft): boolean {
   return a.title === b.title && a.content === b.content;
 }
@@ -47,18 +65,25 @@ export class AutosaveController {
   /** The debounce fired (or a flush was asked for) while a request was in flight. */
   private queued = false;
   private readonly listeners = new Set<() => void>();
+  private readonly save: SaveFunction;
+  private readonly backup: DraftStore;
+  private readonly now: () => number;
+  private readonly delayMs: number;
 
-  constructor(
-    private readonly save: SaveFunction,
-    initial: Draft,
-    revision: number,
-    savedAt: number,
-    private readonly now: () => number = Date.now,
-    private readonly delayMs: number = AUTOSAVE_DELAY_MS,
-  ) {
-    this.saved = initial;
-    this.current = initial;
-    this.state = { status: 'saved', revision, savedAt, conflictRevision: null, error: null };
+  constructor(options: AutosaveOptions) {
+    this.save = options.save;
+    this.backup = options.backup;
+    this.now = options.now ?? Date.now;
+    this.delayMs = options.delayMs ?? AUTOSAVE_DELAY_MS;
+    this.saved = options.initial;
+    this.current = options.initial;
+    this.state = {
+      status: 'saved',
+      revision: options.revision,
+      savedAt: options.savedAt,
+      conflictRevision: null,
+      error: null,
+    };
   }
 
   getState = (): AutosaveState => this.state;
@@ -79,6 +104,7 @@ export class AutosaveController {
 
   edit(draft: Draft): void {
     this.current = draft;
+    this.syncBackup();
     if (this.state.status === 'conflict') return;
     this.schedule();
     if (this.inFlight) return;
@@ -106,7 +132,22 @@ export class AutosaveController {
   overwrite(): void {
     if (this.state.conflictRevision === null) return;
     this.update({ status: 'dirty', revision: this.state.conflictRevision, conflictRevision: null });
+    this.syncBackup();
     this.start();
+  }
+
+  /**
+   * Continue a draft recovered from the local backup. It keeps the revision it was based on, so if
+   * the page changed on the server since, the next save reports a conflict instead of overwriting.
+   */
+  restoreDraft(draft: Draft, baseRevision: number): void {
+    this.update({ revision: baseRevision });
+    this.edit(draft);
+  }
+
+  /** Drop local changes for good: nothing more is sent and the backup is removed. */
+  discard(): void {
+    this.reset(this.saved, this.state.revision, this.state.savedAt);
   }
 
   /** Replace everything with the server's version (initial load, "Reload latest", external changes). */
@@ -115,6 +156,7 @@ export class AutosaveController {
     this.queued = false;
     this.saved = draft;
     this.current = draft;
+    this.backup.clear();
     this.update({ status: 'saved', revision, savedAt, conflictRevision: null, error: null });
   }
 
@@ -175,6 +217,7 @@ export class AutosaveController {
         this.inFlight = false;
         this.saved = draft;
         this.update({ revision, savedAt: this.now() });
+        this.syncBackup();
         this.afterRequest();
       },
       (error: unknown) => {
@@ -202,6 +245,12 @@ export class AutosaveController {
       this.update({ status: 'dirty' });
       if (!this.timer) this.schedule();
     }
+  }
+
+  /** Keep the backup in step: the current draft while it differs from the server, nothing after. */
+  private syncBackup(): void {
+    if (sameDraft(this.current, this.saved) && !this.inFlight) this.backup.clear();
+    else this.backup.write(this.current, this.state.revision);
   }
 
   private clearTimer(): void {

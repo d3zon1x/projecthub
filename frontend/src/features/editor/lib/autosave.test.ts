@@ -22,8 +22,19 @@ function manualSave() {
 const initial = { title: 'Notes', content: 'Hello' };
 const draft = (content: string): Draft => ({ title: 'Notes', content });
 
-function create(save: SaveFunction) {
-  return new AutosaveController(save, initial, 3, 0, () => 1_000);
+function fakeBackup() {
+  return { write: vi.fn<(draft: Draft, revision: number) => void>(), clear: vi.fn() };
+}
+
+function create(save: SaveFunction, backup = fakeBackup()) {
+  return new AutosaveController({
+    save,
+    initial,
+    revision: 3,
+    savedAt: 0,
+    backup,
+    now: () => 1_000,
+  });
 }
 
 /** Let promise callbacks run. */
@@ -238,6 +249,73 @@ describe('AutosaveController', () => {
     calls[0]?.reject(new ApiError(500, 'Internal Server Error'));
 
     await expect(saved).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('backs up every change and clears the backup once the server has it', async () => {
+    const { save, calls } = manualSave();
+    const backup = fakeBackup();
+    const controller = create(save, backup);
+
+    controller.edit(draft('first'));
+    expect(backup.write).toHaveBeenLastCalledWith(draft('first'), 3);
+
+    controller.flush();
+    controller.edit(draft('second'));
+    expect(backup.write).toHaveBeenLastCalledWith(draft('second'), 3);
+
+    calls[0]?.resolve(4);
+    await settle();
+    expect(backup.write).toHaveBeenLastCalledWith(draft('second'), 4);
+    expect(backup.clear).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    calls[1]?.resolve(5);
+    await settle();
+    expect(backup.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the backup when saving fails or conflicts', async () => {
+    const { save, calls } = manualSave();
+    const backup = fakeBackup();
+    const controller = create(save, backup);
+
+    controller.edit(draft('offline'));
+    controller.flush();
+    calls[0]?.reject(new ApiError(0, 'Cannot reach the server.'));
+    await settle();
+
+    expect(controller.getState().status).toBe('error');
+    expect(backup.clear).not.toHaveBeenCalled();
+  });
+
+  it('restores a draft on top of the revision it was based on, so a newer server text conflicts', async () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.restoreDraft(draft('from yesterday'), 2);
+    expect(controller.getState()).toMatchObject({ status: 'dirty', revision: 2 });
+
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    expect(calls[0]).toMatchObject({ draft: draft('from yesterday'), revision: 2 });
+    calls[0]?.reject(new ApiError(409, 'Revision conflict', { current_revision: 3 }));
+    await settle();
+
+    expect(controller.getState()).toMatchObject({ status: 'conflict', conflictRevision: 3 });
+  });
+
+  it('discards local changes without saving them and drops the backup', () => {
+    const { save, calls } = manualSave();
+    const backup = fakeBackup();
+    const controller = create(save, backup);
+
+    controller.edit(draft('throw away'));
+    controller.discard();
+    controller.flush();
+
+    expect(calls).toHaveLength(0);
+    expect(controller.getDraft()).toEqual(initial);
+    expect(controller.hasUnsavedChanges()).toBe(false);
+    expect(backup.clear).toHaveBeenCalled();
   });
 
   it('notifies subscribers about state changes', () => {

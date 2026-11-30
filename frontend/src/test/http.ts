@@ -7,10 +7,10 @@ export function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-/** A signed JWT-shaped token that expires in an hour; the client only reads its `exp` claim. */
-export function fakeToken(id = 'token'): string {
+/** A JWT-shaped token for user `userId` that expires in an hour; the client reads `sub` and `exp`. */
+export function fakeToken(id = 'token', userId = 1): string {
   const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `header.${btoa(JSON.stringify({ sub: '1', exp }))}.${id}`;
+  return `header.${btoa(JSON.stringify({ sub: String(userId), exp }))}.${id}`;
 }
 
 export function signInAs(login: string, token = fakeToken()): void {
