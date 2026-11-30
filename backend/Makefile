@@ -8,9 +8,9 @@ help:
 	@echo "Targets (uv-based):"
 	@echo "  make install / sync   Create .venv and install deps + project (incl. dev group)"
 	@echo "  make lock             Refresh uv.lock from pyproject.toml"
-	@echo "  make up               Build and start db + localstack + api + frontend (Docker Compose)"
+	@echo "  make up               Build and start db + localstack + mailpit + api + frontend (Docker Compose)"
 	@echo "  make down             Stop Docker Compose stack"
-	@echo "  make dev / local      DB + LocalStack in Docker; run the API on the host"
+	@echo "  make dev / local      DB + LocalStack + Mailpit in Docker; run the API on the host"
 	@echo "  make migrate          Apply Alembic migrations (alembic upgrade head)"
 	@echo "  make seed             Insert demo users, a shared project and pages (safe to rerun)"
 	@echo "  make openapi          Export the OpenAPI schema to ../frontend/openapi.json"
@@ -55,8 +55,8 @@ seed:
 openapi:
 	$(UV) run python -m app.commands.export_openapi ../frontend/openapi.json
 
-# DB + LocalStack in Docker
+# DB + LocalStack + Mailpit in Docker
 dev:
-	$(COMPOSE) up -d db localstack
+	$(COMPOSE) up -d db localstack mailpit
 
 local: dev

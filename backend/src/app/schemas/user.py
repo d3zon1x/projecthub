@@ -8,4 +8,5 @@ class UserResponse(BaseModel):
 
     id: int
     login: str
+    email: str | None
     created_at: datetime

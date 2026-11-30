@@ -33,6 +33,9 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.core.rate_limit import RateLimiter
+from app.email.base import EmailSender
+from app.email.memory import InMemoryEmailSender
+from app.email.smtp import SmtpEmailSender
 from app.llm.base import LLMClient
 from app.llm.openai_compatible import OpenAICompatibleClient
 from app.storage.base import StorageBackend
@@ -61,6 +64,12 @@ def create_storage(settings: Settings) -> StorageBackend:
     if settings.storage_backend == "memory":
         return InMemoryStorage()
     return S3Storage(settings)
+
+
+def create_email_sender(settings: Settings) -> EmailSender:
+    if settings.email_backend == "memory":
+        return InMemoryEmailSender()
+    return SmtpEmailSender(settings)
 
 
 def _domain_error_handler(status_code: int) -> ExceptionHandler:
@@ -140,6 +149,11 @@ def create_app(settings: Settings | None = None, *, llm_client: LLMClient | None
     app = FastAPI(title=resolved_settings.app_name, version="0.1.0", lifespan=lifespan)
     app.state.settings = resolved_settings
     app.state.llm_client = llm_client
+    app.state.email_sender = create_email_sender(resolved_settings)
+    app.state.account_email_limiter = RateLimiter(
+        limit=resolved_settings.account_emails_per_quarter_hour,
+        window_seconds=15 * 60,
+    )
     app.state.ai_rate_limiter = RateLimiter(limit=resolved_settings.ai_requests_per_minute, window_seconds=60)
     app.state.public_share_rate_limiter = RateLimiter(
         limit=resolved_settings.public_share_requests_per_minute,

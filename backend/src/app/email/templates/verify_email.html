@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block content %}
+<p style="margin:0 0 12px;">Hi {{ login }},</p>
+<p style="margin:0 0 20px;">Confirm that this is your email address. The link works for 24 hours.</p>
+<p style="margin:0 0 20px;">
+  <a href="{{ link }}" style="display:inline-block;padding:8px 14px;background:#e3a857;color:#151514;border-radius:4px;text-decoration:none;font-weight:600;">Verify email address</a>
+</p>
+<p style="margin:0;font-size:13px;color:#77756f;">If you did not create an account, ignore this email.</p>
+{% endblock %}

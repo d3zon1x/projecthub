@@ -262,3 +262,12 @@ def test_remove_member_is_rejected(
 
     projects.remove_member.assert_not_called()
     session.commit.assert_not_called()
+
+
+def test_add_member_requires_a_verified_email(service: ProjectService, users: MagicMock, projects: MagicMock) -> None:
+    users.get_by_id.return_value = User(id=OWNER_ID, login="alice", password_hash="hash", email="a@example.com")
+
+    with pytest.raises(PermissionDeniedError, match="Verify your email address"):
+        service.add_member(project_id=PROJECT_ID, user_id=OWNER_ID, login="carol")
+
+    projects.add_member.assert_not_called()

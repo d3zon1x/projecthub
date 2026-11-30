@@ -47,10 +47,14 @@ def get_current_user(
     if credentials is None:
         raise AuthenticationError("Missing or invalid Authorization header")
 
-    user_id = decode_access_token(credentials.credentials, settings)
-    user = UserRepository(session).get_by_id(user_id)
+    claims = decode_access_token(credentials.credentials, settings)
+    user = UserRepository(session).get_by_id(claims.user_id)
     if user is None:
         raise AuthenticationError("Authenticated user no longer exists")
+    # A password reset signs out every session: tokens issued before it (to the second) are refused.
+    changed_at = user.password_changed_at
+    if changed_at is not None and claims.issued_at < int(changed_at.timestamp()):
+        raise AuthenticationError("Your password was changed. Sign in again.")
     return user
 
 

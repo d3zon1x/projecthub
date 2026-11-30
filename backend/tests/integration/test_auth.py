@@ -11,7 +11,7 @@ pytestmark = pytest.mark.integration
 
 def test_register_login_and_access_protected_endpoint(client: TestClient) -> None:
     login = f"user_{uuid.uuid4().hex[:10]}"
-    credentials = {"login": login, "password": PASSWORD, "repeat_password": PASSWORD}
+    credentials = {"login": login, "email": f"{login}@example.com", "password": PASSWORD, "repeat_password": PASSWORD}
 
     registered = client.post("/api/v1/auth/register", json=credentials)
     assert registered.status_code == 201
@@ -19,13 +19,18 @@ def test_register_login_and_access_protected_endpoint(client: TestClient) -> Non
     assert body["login"] == login
     assert isinstance(body["id"], int)
 
-    duplicate = client.post("/api/v1/auth/register", json=credentials)
+    duplicate = client.post("/api/v1/auth/register", json={**credentials, "email": f"other.{login}@example.com"})
     assert duplicate.status_code == 409
-    assert duplicate.json() == {"detail": "User with this login already exists"}
+    assert duplicate.json() == {"detail": "User with this login already exists", "field": "login"}
 
     mismatch = client.post(
         "/api/v1/auth/register",
-        json={"login": f"other_{uuid.uuid4().hex[:8]}", "password": PASSWORD, "repeat_password": "Mismatch123!"},
+        json={
+            "login": f"other_{uuid.uuid4().hex[:8]}",
+            "email": "mismatch@example.com",
+            "password": PASSWORD,
+            "repeat_password": "Mismatch123!",
+        },
     )
     assert mismatch.status_code == 400
     assert mismatch.json() == {"detail": "Passwords do not match"}
@@ -39,6 +44,7 @@ def test_register_login_and_access_protected_endpoint(client: TestClient) -> Non
     token_data = logged_in.json()
     assert token_data["token_type"] == "bearer"
     assert token_data["expires_in"] == 3600
+    assert token_data["login"] == login
 
     unauthenticated = client.get("/api/v1/projects")
     assert unauthenticated.status_code == 401
@@ -74,7 +80,7 @@ def test_token_of_deleted_user_is_rejected(client: TestClient, owner: Registered
 def test_register_validates_login_and_password(client: TestClient, login: str, password: str) -> None:
     response = client.post(
         "/api/v1/auth/register",
-        json={"login": login, "password": password, "repeat_password": password},
+        json={"login": login, "email": "valid@example.com", "password": password, "repeat_password": password},
     )
 
     assert response.status_code == 422

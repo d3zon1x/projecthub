@@ -9,7 +9,12 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 ## Features
 
 **API**
-- Registration and login with JWT access tokens (1 hour)
+- Registration (login, email, password) and sign-in with the login or the email address; JWT access tokens
+  (1 hour)
+- Email verification (single-use link, 24 hours, resend limited) and password reset (single-use link, 1 hour,
+  the same answer whether the address is known or not); a reset signs out every session. Emails are sent by
+  SMTP (Mailpit in development) with plain-text and HTML versions
+- Accounts must verify their email before adding members to a project
 - Projects: create, list, view, update, delete
 - Project members: any member sees the member list; the owner adds registered users by login and removes participants; a participant can leave
 - Roles: `owner` (full control) and `participant` (read and edit, cannot delete the project or add members)
@@ -34,8 +39,14 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   its text
 
 **Web app**
-- Sign-in and registration with the same validation as the API; when the token expires, a dialog asks for
-  the password again over the current screen and the failed requests are retried, so no typing is lost
+- Account pages: sign in (login or email), sign up, forgot password, reset password, check your email,
+  email verified or link expired (with a new link). Fields are checked like the API does, server errors
+  appear next to their field, passwords can be shown, Caps Lock is pointed out and the password rules are
+  ticked off while typing. Wide screens show a quiet picture of the editor beside the form
+- A banner asks to verify the email address, or to add one for accounts created before emails were
+  required; the members dialog explains why adding members waits for it
+- When the token expires, a dialog asks for the password again over the current screen and the failed
+  requests are retried, so no typing is lost
 - Project list with roles, project settings and a members dialog (add by login, remove, leave)
 - Sidebar page tree built from the flat page list: create, rename inline (F2), drag and drop, "Move up/down"
   (also `Alt+↑/↓`) and a "Move to…" dialog with the new parent and position, delete to the trash; expanded
@@ -107,8 +118,9 @@ The backend is organised by layer. A request always flows in one direction:
 - **Permissions are inherited from project membership.** `services/permissions.py`
   (`require_member`, `require_owner`) is the single place where roles are checked.
 - **External services are injected through a `Protocol`.** Services depend on `StorageBackend`, not on
-  boto3, and on `LLMClient`, not on a provider's SDK. Tests and CI use `InMemoryStorage`
-  (`STORAGE_BACKEND=memory`) and a scripted `FakeLLMClient` (`tests/fake_llm.py`).
+  boto3, on `EmailSender`, not on an SMTP client, and on `LLMClient`, not on a provider's SDK. Tests and CI
+  use `InMemoryStorage` (`STORAGE_BACKEND=memory`), `InMemoryEmailSender` (`EMAIL_BACKEND=memory`) and a
+  scripted `FakeLLMClient` (`tests/fake_llm.py`).
 
 ```text
 backend/
@@ -135,6 +147,7 @@ backend/
     api/                # Routers: auth, projects, pages, markdown, page_versions, attachments, shares,
                         # public_shares, ai, features, health
     storage/            # base.py (Protocol), s3.py, memory.py
+    email/              # base.py (EmailSender Protocol), smtp.py, memory.py, mailer.py + templates/ (Jinja2)
     main.py             # App factory: routers under /api/v1, exception handlers, lifespan
   migrations/           # Alembic migrations (env.py imports app.models)
   tests/
@@ -165,6 +178,25 @@ and its model in `models/__init__.py`.
   because the proxy's address is not fixed, which is safe only while the API port is reachable through nginx
   alone. In production, do not publish port 8000, or set `FORWARDED_ALLOW_IPS` to the proxy's address.
 - Like any URL, the token appears in the server's access log.
+
+**Accounts and email.**
+- `users.email` is stored lowercased and is unique regardless of case (`lower(email)` index). It is required
+  for new accounts but empty for accounts created before emails existed; the app asks those users to add one.
+- Verification and reset links carry a `secrets.token_urlsafe(32)` token. Only its SHA-256 hash is stored in
+  `user_tokens`, with its purpose, the address it was sent to, an expiry (24 hours or 1 hour) and when it was
+  used. A token works once; sending a new one voids the older unused ones; a verification token stops working
+  if the address changed since.
+- A password reset sets `password_changed_at`. Every request compares it with the token's `iat`, so all
+  sessions issued before the reset are refused (to the second: a token issued in the same second just before
+  the reset still works). Opening a reset link also proves the address, so it counts as verified.
+- "Forgot password" answers `202` with the same text for known and unknown addresses and sends nothing for an
+  unknown one. Registration and changing the email still say when an address is taken (`409` with
+  `field: "email"`), which is the usual trade-off for sign-up forms.
+- Emails are rendered from Jinja2 templates (text and HTML, HTML autoescaped) and sent with FastAPI
+  `BackgroundTasks` after the response; a failing mail server is logged and does not fail the request.
+- Request limits for emails are counted in memory per process, like the other rate limits.
+- The reset page uses its token only when the form is sent, so mail scanners that open links do not use it
+  up; the verify page confirms on load (once, even with React's double effects in development).
 
 **AI writing assistant.**
 - **Provider.** `LLMClient` is a `Protocol` with one method, `stream(messages, options)`, that yields the
@@ -292,9 +324,10 @@ The AI assistant is optional. To turn it on, create a key at
 
 ```bash
 make install     # create .venv and install dependencies
-make dev         # start PostgreSQL and LocalStack in Docker
+make dev         # start PostgreSQL, LocalStack and Mailpit in Docker
 make migrate     # apply migrations
-make seed        # optional: demo users "demo" and "alex" (password "demo-password") with a shared project
+make seed        # optional: demo users "demo" and "alex" (demo@example.com, alex@example.com, verified;
+                 # password "demo-password") with a shared project
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -311,12 +344,20 @@ npm run dev      # http://localhost:5173, /api is proxied to http://localhost:80
 ### Or run the whole stack in Docker
 
 ```bash
-make up          # db, localstack, api and frontend; migrations run on api start
+make up          # db, localstack, mailpit, api and frontend; migrations run on api start
 make down        # stop the stack
 ```
 
 The web app is served at `http://localhost:8080` (non-root nginx serves the build and proxies `/api`), the API at
 `http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.
+
+### Emails in development
+
+[Mailpit](https://mailpit.axllent.org/) catches every email the app sends (SMTP on port 1025): open
+`http://localhost:8025` to read verification and password reset emails and click their links. Links point to
+`FRONTEND_BASE_URL`: `http://localhost:5173` when the API runs on the host, `http://localhost:8080` in Docker
+Compose. In production set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY`
+(`starttls` or `ssl`) and `EMAIL_FROM` for your mail provider.
 
 ## Development
 
@@ -350,8 +391,14 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | --- | --- | --- | --- |
 | `GET` | `/health` | Liveness check | public |
 | `GET` | `/ready` | Readiness check (database) | public |
-| `POST` | `/api/v1/auth/register` | Register a user | public |
-| `POST` | `/api/v1/auth/login` | Log in, get an access token | public |
+| `POST` | `/api/v1/auth/register` | Register a user (`login`, `email`, `password`, `repeat_password`) and email a verification link | public |
+| `POST` | `/api/v1/auth/login` | Sign in with the login or the email; returns the token and the login | public |
+| `GET` | `/api/v1/auth/me` | The signed-in account: login, email, whether it is verified | authenticated |
+| `POST` | `/api/v1/auth/verify-email` | Confirm the email with the token from the link | public |
+| `POST` | `/api/v1/auth/verify-email/resend` | Send a new verification link (3 per 15 minutes) | authenticated |
+| `PUT` | `/api/v1/auth/me/email` | Add or change the email (`email`, current `password`); it needs verifying again | authenticated |
+| `POST` | `/api/v1/auth/password/forgot` | Email a reset link if an account uses the address; always `202` with the same answer (3 per 15 minutes per address) | public |
+| `POST` | `/api/v1/auth/password/reset` | Set a new password with the token from the link; signs out every session | public |
 | `POST` | `/api/v1/projects` | Create a project | authenticated |
 | `GET` | `/api/v1/projects` | List projects available to the user | authenticated |
 | `GET` | `/api/v1/projects/{project_id}` | Project details | member |

@@ -1,9 +1,13 @@
 import type { RouteObject } from 'react-router';
 
+import { CheckEmailPage } from '@/features/auth/components/CheckEmailPage';
+import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
 import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { LoginPage } from '@/features/auth/components/LoginPage';
 import { RegisterPage } from '@/features/auth/components/RegisterPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
+import { ResetPasswordPage } from '@/features/auth/components/ResetPasswordPage';
+import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { PageScreen } from '@/features/pages/components/PageScreen';
 import { ProjectHome } from '@/features/projects/components/ProjectHome';
 import { ProjectsPage } from '@/features/projects/components/ProjectsPage';
@@ -21,8 +25,13 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/login', element: <LoginPage /> },
           { path: '/register', element: <RegisterPage /> },
+          { path: '/forgot-password', element: <ForgotPasswordPage /> },
         ],
       },
+      // Opened from emailed links, so they work whether or not someone is signed in on this device.
+      { path: '/verify-email', element: <VerifyEmailPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/check-email', element: <CheckEmailPage /> },
       {
         element: <RequireAuth />,
         children: [

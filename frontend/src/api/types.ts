@@ -6,6 +6,10 @@ export type TokenResponse = Schemas['TokenResponse'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 export type UserResponse = Schemas['UserResponse'];
+export type Me = Schemas['MeResponse'];
+export type ChangeEmailRequest = Schemas['ChangeEmailRequest'];
+export type ResetPasswordRequest = Schemas['ResetPasswordRequest'];
+export type AcceptedResponse = Schemas['AcceptedResponse'];
 
 export type Project = Schemas['ProjectResponse'];
 export type ProjectRole = Schemas['ProjectRole'];

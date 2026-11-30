@@ -4,7 +4,7 @@ The script only inserts rows. If the demo owner already exists it does nothing, 
 """
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ from app.repositories.attachment import AttachmentRepository
 from app.repositories.page import PageRepository
 from app.repositories.page_version import PageVersionRepository
 from app.repositories.project import ProjectRepository
-from app.repositories.user import UserRepository
+from app.repositories.user import UserConflict, UserRepository
 from app.services.page import PageService
 from app.services.page_history import PageHistory
 from app.services.permissions import ProjectPermissions
@@ -26,6 +26,7 @@ from app.storage.base import StorageBackend
 DEMO_PASSWORD = "demo-password"
 OWNER_LOGIN = "demo"
 PARTICIPANT_LOGIN = "alex"
+EMAIL_DOMAIN = "example.com"
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,15 +140,29 @@ def _create_pages(
 
 
 def seed(session: Session, storage: StorageBackend, *, snapshot_interval: timedelta) -> bool:
-    """Insert two demo users and a shared project with nested pages; returns ``False`` if already seeded."""
+    """Insert two demo users (with verified emails) and a shared project with nested pages.
+
+    Returns ``False`` if already seeded.
+    """
     users = UserRepository(session)
     if users.get_by_login(OWNER_LOGIN) is not None:
         return False
 
     password_hash = hash_password(DEMO_PASSWORD)
-    owner = users.add(login=OWNER_LOGIN, password_hash=password_hash)
-    participant = users.add(login=PARTICIPANT_LOGIN, password_hash=password_hash)
-    if owner is None or participant is None:
+    verified_at = datetime.now(UTC)
+    owner = users.add(
+        login=OWNER_LOGIN,
+        password_hash=password_hash,
+        email=f"{OWNER_LOGIN}@{EMAIL_DOMAIN}",
+        email_verified_at=verified_at,
+    )
+    participant = users.add(
+        login=PARTICIPANT_LOGIN,
+        password_hash=password_hash,
+        email=f"{PARTICIPANT_LOGIN}@{EMAIL_DOMAIN}",
+        email_verified_at=verified_at,
+    )
+    if isinstance(owner, UserConflict) or isinstance(participant, UserConflict):
         session.rollback()
         return False
 
@@ -206,7 +221,10 @@ def main() -> None:
         database.close()
 
     if created:
-        print(f"Demo data created. Sign in as '{OWNER_LOGIN}' or '{PARTICIPANT_LOGIN}' with '{DEMO_PASSWORD}'.")
+        print(
+            f"Demo data created. Sign in as '{OWNER_LOGIN}' or '{PARTICIPANT_LOGIN}' "
+            f"(or {OWNER_LOGIN}@{EMAIL_DOMAIN}) with '{DEMO_PASSWORD}'."
+        )
     else:
         print("Demo data already exists; nothing changed.")
 

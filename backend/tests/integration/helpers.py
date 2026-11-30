@@ -1,3 +1,4 @@
+import re
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -15,10 +16,20 @@ MAX_DB_ID = 2**31 - 1
 @dataclass(frozen=True, slots=True)
 class RegisteredUser:
     login: str
+    email: str
     headers: dict[str, str]
 
 
 RegisterUser = Callable[[str], RegisteredUser]
+
+_LINK_TOKEN = re.compile(r"token=([A-Za-z0-9_-]+)")
+
+
+def link_token(text: str) -> str:
+    """The token of the link in an email's text."""
+    match = _LINK_TOKEN.search(text)
+    assert match is not None, "the email has no link with a token"
+    return match.group(1)
 
 
 def create_project(client: TestClient, owner: RegisteredUser, name: str = "Docs") -> int:

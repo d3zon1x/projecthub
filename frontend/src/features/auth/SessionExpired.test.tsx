@@ -59,7 +59,12 @@ function mockBackend() {
     ),
     route('POST', '/api/v1/auth/login', (body) =>
       (body as { password: string }).password === 'right-password'
-        ? jsonResponse(200, { access_token: freshToken, token_type: 'bearer', expires_in: 3600 })
+        ? jsonResponse(200, {
+            access_token: freshToken,
+            token_type: 'bearer',
+            expires_in: 3600,
+            login: 'alice',
+          })
         : jsonResponse(401, { detail: 'Invalid login or password' }),
     ),
   );

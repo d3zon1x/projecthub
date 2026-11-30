@@ -7,21 +7,26 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.repositories.user import UserRepository
+from app.repositories.user import UserConflict, UserRepository
 from tests.integration.helpers import RegisteredUser, RegisterUser, run_together
 
 pytestmark = pytest.mark.integration
 
 
-def test_duplicate_login_keeps_the_rest_of_the_transaction(database: Engine, owner: RegisteredUser) -> None:
+def test_duplicate_login_or_email_keeps_the_rest_of_the_transaction(
+    database: Engine,
+    owner: RegisteredUser,
+) -> None:
     with Session(database) as session:
         users = UserRepository(session)
-        users.add(login="kept_user", password_hash="hash")
+        users.add(login="kept_user", password_hash="hash", email="kept@example.com")
 
-        assert users.add(login=owner.login, password_hash="hash") is None
+        assert users.add(login=owner.login, password_hash="hash", email="new@example.com") is UserConflict.LOGIN
+        assert users.add(login="new_user", password_hash="hash", email=owner.email.upper()) is UserConflict.EMAIL
 
         session.commit()
         assert users.get_by_login("kept_user") is not None
+        assert users.get_by_login("new_user") is None
 
 
 def _invite(client: TestClient, owner: RegisteredUser, project_id: int, login: str) -> Callable[[], Response]:

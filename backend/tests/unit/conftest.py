@@ -27,6 +27,7 @@ def settings() -> Settings:
         jwt_secret="test-secret-key-at-least-32-characters-long",
         jwt_expiry_seconds=3600,
         storage_backend="memory",
+        email_backend="memory",
     )
 
 

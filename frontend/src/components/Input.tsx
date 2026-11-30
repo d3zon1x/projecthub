@@ -42,19 +42,33 @@ function Field({
   );
 }
 
-type InputProps = FieldProps & Omit<ComponentProps<'input'>, 'id'>;
+type InputProps = FieldProps &
+  Omit<ComponentProps<'input'>, 'id'> & {
+    /** A control inside the field's right edge, such as a show-password button. */
+    trailing?: ReactNode;
+  };
 
-export function Input({ label, error, hint, className, ...props }: InputProps) {
+export function Input({ label, error, hint, trailing, className, ...props }: InputProps) {
   const id = useId();
+  const input = (
+    <input
+      id={id}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error || hint ? `${id}-message` : undefined}
+      className={clsx(controlClasses, 'h-8', trailing ? 'pr-9' : undefined, className)}
+      {...props}
+    />
+  );
   return (
     <Field id={id} label={label} error={error} hint={hint}>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error || hint ? `${id}-message` : undefined}
-        className={clsx(controlClasses, 'h-8', className)}
-        {...props}
-      />
+      {trailing ? (
+        <div className="relative">
+          {input}
+          <div className="absolute inset-y-0 right-1 flex items-center">{trailing}</div>
+        </div>
+      ) : (
+        input
+      )}
     </Field>
   );
 }

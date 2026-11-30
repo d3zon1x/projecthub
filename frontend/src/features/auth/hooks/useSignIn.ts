@@ -13,19 +13,22 @@ function requestToken(credentials: LoginRequest): Promise<TokenResponse> {
   });
 }
 
+/** Sign in with a login or an email; the account's login comes back from the server. */
 export function useSignIn() {
   const { signIn } = useAuth();
   return useMutation({
     mutationFn: requestToken,
-    onSuccess: (token, credentials) => {
-      signIn(token.access_token, credentials.login);
+    onSuccess: (token) => {
+      signIn(token.access_token, token.login);
     },
   });
 }
 
-/** Register the user, then sign in with the same credentials. */
+/**
+ * Register and get a token with the same credentials. Signing in is left to the caller: the sign-up
+ * page first asks to check the email, and signing in there would send the user straight on.
+ */
 export function useRegister() {
-  const { signIn } = useAuth();
   return useMutation({
     mutationFn: async (payload: RegisterRequest) => {
       await http.json<UserResponse>('/auth/register', {
@@ -34,9 +37,6 @@ export function useRegister() {
         auth: false,
       });
       return requestToken({ login: payload.login, password: payload.password });
-    },
-    onSuccess: (token, payload) => {
-      signIn(token.access_token, payload.login);
     },
   });
 }

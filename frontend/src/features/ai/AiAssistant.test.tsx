@@ -13,6 +13,9 @@ import { renderApp } from '@/test/renderApp';
 const TEXT = 'The quick fox jumps.';
 const LAZY_EDITOR = { timeout: 5000 };
 
+// The first test loads the lazy editor, which can take seconds while the whole suite runs.
+vi.setConfig({ testTimeout: 15_000 });
+
 type Handler = Parameters<typeof mockApi>[number];
 
 function sse(...events: [string, Record<string, string>][]): Response {

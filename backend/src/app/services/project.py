@@ -62,6 +62,9 @@ class ProjectService:
 
     def add_member(self, *, project_id: int, user_id: int, login: str) -> ProjectMember:
         self._permissions.require_owner(project_id=project_id, user_id=user_id, action="add members")
+        inviter = self._users.get_by_id(user_id)
+        if inviter is None or inviter.email_verified_at is None:
+            raise PermissionDeniedError("Verify your email address before adding members")
 
         target = self._users.get_by_login(login)
         if target is None:

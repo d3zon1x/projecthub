@@ -63,9 +63,28 @@ class Settings(BaseSettings):
         description="Time limit for one AI request; keep it below the proxy's read timeout (90 s in nginx.conf)",
     )
 
+    product_name: str = Field(default="ProjectHub", description="Name used in emails")
+    frontend_base_url: str = Field(
+        default="http://localhost:5173",
+        description="Where the web app runs; links in emails point here",
+    )
+    email_backend: Literal["smtp", "memory"] = Field(default="smtp")
+    email_from: str = Field(default="ProjectHub <no-reply@example.com>", min_length=3)
+    smtp_host: str = Field(default="localhost", description="Mailpit in development")
+    smtp_port: int = Field(default=1025, gt=0, le=65535)
+    smtp_username: str | None = Field(default=None)
+    smtp_password: SecretStr | None = Field(default=None)
+    smtp_security: Literal["none", "starttls", "ssl"] = Field(default="none")
+    smtp_timeout_seconds: int = Field(default=10, gt=0)
+    account_emails_per_quarter_hour: int = Field(
+        default=3,
+        gt=0,
+        description="Verification or reset emails one user or address can ask for in 15 minutes",
+    )
+
     cors_origins: list[str] = Field(default_factory=list, description="Browser origins allowed to call the API")
 
-    @field_validator("llm_api_key", "llm_model", mode="before")
+    @field_validator("llm_api_key", "llm_model", "smtp_username", "smtp_password", mode="before")
     @classmethod
     def empty_means_unset(cls, value: object) -> object:
         """``LLM_API_KEY=`` in an env file means "no key", not an empty key."""

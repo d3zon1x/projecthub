@@ -11,6 +11,7 @@ from app.models.page_version import PageVersion
 from app.models.project import Project, ProjectMember, ProjectRole
 from app.models.share_link import ShareLink
 from app.models.user import User
+from app.models.user_token import TokenPurpose, UserToken
 
 __all__ = [
     "AiRequest",
@@ -21,5 +22,7 @@ __all__ = [
     "ProjectMember",
     "ProjectRole",
     "ShareLink",
+    "TokenPurpose",
     "User",
+    "UserToken",
 ]

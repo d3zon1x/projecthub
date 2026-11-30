@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 
 import { errorMessage } from '@/api/ApiError';
@@ -7,28 +7,39 @@ import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
+import { useFocusFirstError } from '../hooks/useFocusFirstError';
 import { useSignIn } from '../hooks/useSignIn';
-import { hasErrors, validateSignIn, type FormErrors, type SignInValues } from '../lib/validation';
+import {
+  EMAIL_MAX,
+  hasErrors,
+  validateSignIn,
+  type FormErrors,
+  type SignInValues,
+} from '../lib/validation';
 import { AuthLayout } from './AuthLayout';
+import { PasswordInput } from './PasswordInput';
 
 export function LoginPage() {
   useDocumentTitle('Sign in');
   const location = useLocation();
   const signIn = useSignIn();
+  const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<SignInValues>({ login: '', password: '' });
   const [errors, setErrors] = useState<FormErrors<SignInValues>>({});
+  useFocusFirstError(form, errors);
 
   const handleSubmit = (event: SubmitEvent) => {
     event.preventDefault();
     const nextErrors = validateSignIn(values);
     setErrors(nextErrors);
     if (hasErrors(nextErrors)) return;
-    signIn.mutate(values);
+    signIn.mutate({ login: values.login.trim(), password: values.password });
   };
 
   return (
     <AuthLayout
       title="Sign in"
+      description="Welcome back to your projects."
       footer={
         <>
           No account yet?{' '}
@@ -42,29 +53,34 @@ export function LoginPage() {
         </>
       }
     >
-      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form ref={form} noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Input
-          label="Login"
+          label="Login or email"
           name="login"
           autoComplete="username"
           autoFocus
+          maxLength={EMAIL_MAX}
           value={values.login}
           error={errors.login}
           onChange={(event) => {
             setValues({ ...values, login: event.target.value });
           }}
         />
-        <Input
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          value={values.password}
-          error={errors.password}
-          onChange={(event) => {
-            setValues({ ...values, password: event.target.value });
-          }}
-        />
+        <div className="flex flex-col gap-1.5">
+          <PasswordInput
+            label="Password"
+            name="password"
+            autoComplete="current-password"
+            value={values.password}
+            error={errors.password}
+            onChange={(event) => {
+              setValues({ ...values, password: event.target.value });
+            }}
+          />
+          <Link to="/forgot-password" className="self-end text-sm text-accent hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <InlineError message={signIn.isError ? errorMessage(signIn.error) : null} />
         <Button type="submit" variant="primary" loading={signIn.isPending}>
           Sign in

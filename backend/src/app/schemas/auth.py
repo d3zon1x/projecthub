@@ -1,22 +1,61 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from app.core.types import DbText
+from app.models.user import MAX_EMAIL_LENGTH
+
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 128
+
+NewPassword = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+EmailToken = Field(min_length=1, max_length=128, description="The token from the emailed link")
 
 
 class RegisterRequest(BaseModel):
     login: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
-    password: str = Field(min_length=8, max_length=128)
-    repeat_password: str = Field(min_length=8, max_length=128)
+    email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
+    password: str = NewPassword
+    repeat_password: str = NewPassword
 
 
 class LoginRequest(BaseModel):
-    login: DbText = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=128)
+    login: DbText = Field(min_length=1, max_length=MAX_EMAIL_LENGTH, description="Login or email address")
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
+    login: str = Field(description="The account's login, also when signing in with the email address")
+
+
+class MeResponse(BaseModel):
+    id: int
+    login: str
+    email: str | None = Field(description="Empty for accounts created before emails were required")
+    email_verified: bool
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str = EmailToken
+
+
+class ChangeEmailRequest(BaseModel):
+    email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH, description="The current password")
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = EmailToken
+    password: str = NewPassword
+    repeat_password: str = NewPassword
+
+
+class AcceptedResponse(BaseModel):
+    detail: str

@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -36,7 +37,14 @@ def create_access_token(user_id: int, settings: Settings) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str, settings: Settings) -> int:
+@dataclass(frozen=True, slots=True)
+class TokenClaims:
+    user_id: int
+    issued_at: int
+    """Seconds since the epoch."""
+
+
+def decode_access_token(token: str, settings: Settings) -> TokenClaims:
     try:
         payload = jwt.decode(
             token,
@@ -44,13 +52,13 @@ def decode_access_token(token: str, settings: Settings) -> int:
             algorithms=[settings.jwt_algorithm],
             options={"require": ["sub", "iat", "exp"]},
         )
-        return int(payload["sub"])
-    except (PyJWTError, ValueError, KeyError) as exc:
+        return TokenClaims(user_id=int(payload["sub"]), issued_at=int(payload["iat"]))
+    except (PyJWTError, ValueError, KeyError, TypeError) as exc:
         raise AuthenticationError("Invalid or expired access token") from exc
 
 
 def generate_token() -> str:
-    """A random URL-safe token with 256 bits of entropy, for links sent to people (share links)."""
+    """A random URL-safe token with 256 bits of entropy, for links given to people (shares, emails)."""
     return secrets.token_urlsafe(32)
 
 

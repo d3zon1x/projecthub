@@ -1,6 +1,9 @@
 /** Every TanStack Query key in one place, so invalidation can target a whole branch. */
 export const queryKeys = {
   features: ['features'] as const,
+  me: ['auth', 'me'] as const,
+  /** Verifying is a one-time POST; a query deduplicates it (React runs effects twice in development). */
+  emailVerification: (token: string) => ['auth', 'verify-email', token] as const,
   projects: ['projects'] as const,
   project: (projectId: number) => ['projects', projectId] as const,
   members: (projectId: number) => ['projects', projectId, 'members'] as const,

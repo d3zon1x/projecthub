@@ -2,18 +2,21 @@ import os
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, make_url, text
 
 from app.core.config import Settings
 from app.core.database import Base
+from app.email.memory import InMemoryEmailSender
 from app.main import create_app
 from tests.environment import clear_settings_variables
-from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser, create_project
+from tests.integration.helpers import PASSWORD, RegisteredUser, RegisterUser, create_project, link_token
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_DATABASE_URL = os.environ.get(
@@ -47,6 +50,7 @@ def test_settings() -> Iterator[Settings]:
             database_url=TEST_DATABASE_URL,
             jwt_secret="integration-tests-jwt-secret-0123456789abcdef",
             storage_backend="memory",
+            email_backend="memory",
         )
 
 
@@ -80,21 +84,33 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def register_user(client: TestClient) -> RegisterUser:
-    """Register a user with a unique login built from ``prefix`` and return its auth headers."""
+def outbox(client: TestClient) -> InMemoryEmailSender:
+    """Emails the app sent; background tasks have run by the time a test client request returns."""
+    sender: InMemoryEmailSender = cast(FastAPI, client.app).state.email_sender
+    return sender
+
+
+@pytest.fixture
+def register_user(client: TestClient, outbox: InMemoryEmailSender) -> RegisterUser:
+    """Register a user with a unique login built from ``prefix``, verify its email, return its auth headers."""
 
     def register(prefix: str) -> RegisteredUser:
         login = f"{prefix}_{uuid.uuid4().hex[:8]}"
+        email = f"{login}@example.com"
         registered = client.post(
             "/api/v1/auth/register",
-            json={"login": login, "password": PASSWORD, "repeat_password": PASSWORD},
+            json={"login": login, "email": email, "password": PASSWORD, "repeat_password": PASSWORD},
         )
         assert registered.status_code == 201
+
+        verification = next(message for message in reversed(outbox.sent) if message.to == email)
+        verified = client.post("/api/v1/auth/verify-email", json={"token": link_token(verification.text)})
+        assert verified.status_code == 200
 
         logged_in = client.post("/api/v1/auth/login", json={"login": login, "password": PASSWORD})
         assert logged_in.status_code == 200
         token = logged_in.json()["access_token"]
-        return RegisteredUser(login=login, headers={"Authorization": f"Bearer {token}"})
+        return RegisteredUser(login=login, email=email, headers={"Authorization": f"Bearer {token}"})
 
     return register
 

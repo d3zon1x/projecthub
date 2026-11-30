@@ -1,3 +1,4 @@
+import time
 from collections.abc import Callable
 
 import jwt
@@ -26,7 +27,10 @@ def test_password_hash_uses_argon2_and_verifies() -> None:
 def test_access_token_round_trip(settings: Settings) -> None:
     token = create_access_token(42, settings)
 
-    assert decode_access_token(token, settings) == 42
+    claims = decode_access_token(token, settings)
+
+    assert claims.user_id == 42
+    assert abs(claims.issued_at - time.time()) < 5
 
 
 def test_decode_access_token_rejects_invalid_token(settings: Settings) -> None:

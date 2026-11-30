@@ -1,0 +1,7 @@
+Hi {{ login }},
+
+Confirm that this is your email address for {{ product_name }}. The link works for 24 hours:
+
+{{ link }}
+
+If you did not create an account, ignore this email.

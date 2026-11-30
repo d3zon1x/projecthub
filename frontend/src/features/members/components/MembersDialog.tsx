@@ -16,6 +16,7 @@ import { Input } from '@/components/Input';
 import { Modal } from '@/components/Modal';
 import { Skeleton } from '@/components/Skeleton';
 import { toast } from '@/components/toastStore';
+import { useNeedsVerifiedEmail } from '@/features/auth/hooks/useAccount';
 import { useCurrentLogin } from '@/features/auth/hooks/useAuth';
 import { RoleBadge } from '@/features/projects/components/RoleBadge';
 
@@ -30,6 +31,7 @@ interface MembersDialogProps {
 
 function AddMemberForm({ projectId }: { projectId: number }) {
   const addMember = useAddMember(projectId);
+  const needsVerifiedEmail = useNeedsVerifiedEmail();
   const [login, setLogin] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -54,6 +56,11 @@ function AddMemberForm({ projectId }: { projectId: number }) {
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-2">
+      {needsVerifiedEmail && (
+        <p className="text-sm text-text-muted">
+          Verify your email address to add members. The banner at the top has the link.
+        </p>
+      )}
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <Input
@@ -61,13 +68,19 @@ function AddMemberForm({ projectId }: { projectId: number }) {
             name="login"
             autoComplete="off"
             maxLength={64}
+            disabled={needsVerifiedEmail}
             value={login}
             onChange={(event) => {
               setLogin(event.target.value);
             }}
           />
         </div>
-        <Button type="submit" variant="primary" loading={addMember.isPending}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={needsVerifiedEmail}
+          loading={addMember.isPending}
+        >
           Add
         </Button>
       </div>
