@@ -7,6 +7,15 @@ import { useStorePage } from '@/features/pages/hooks/usePages';
 
 export const VERSIONS_PAGE_SIZE = 50;
 
+/**
+ * Versions are paged by offset, newest first. A version created after the first page was loaded
+ * shifts the list, so the next page repeats one entry; each version is kept once.
+ */
+function uniqueById(versions: PageVersionSummary[]): PageVersionSummary[] {
+  const seen = new Set<number>();
+  return versions.filter((version) => !seen.has(version.id) && seen.add(version.id));
+}
+
 /** Versions newest first, loaded 50 at a time. */
 export function useVersions(pageId: number) {
   return useInfiniteQuery({
@@ -19,6 +28,7 @@ export function useVersions(pageId: number) {
       }),
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length < VERSIONS_PAGE_SIZE ? undefined : allPages.length * VERSIONS_PAGE_SIZE,
+    select: (data) => uniqueById(data.pages.flat()),
   });
 }
 

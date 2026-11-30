@@ -24,7 +24,7 @@ export function HistoryPanel({ pageId, revision, isSaved }: HistoryPanelProps) {
   const versions = useVersions(pageId);
   const saveVersion = useSaveVersion(pageId);
   const [selected, setSelected] = useState<PageVersionSummary | null>(null);
-  const items = versions.data?.pages.flat() ?? [];
+  const items = versions.data ?? [];
 
   const handleSave = () => {
     saveVersion.mutate(revision, {

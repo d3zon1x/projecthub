@@ -134,6 +134,40 @@ describe('HistoryPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows each version once when new versions appear before older ones are loaded', async () => {
+    const user = userEvent.setup();
+    const summary = (revision: number): PageVersionSummary => ({
+      id: 1000 + revision,
+      revision,
+      author_login: 'bob',
+      created_at: '2026-11-20T10:00:00Z',
+    });
+    // 60 versions exist, newest first; the API pages them by offset.
+    let versions = Array.from({ length: 60 }, (_, index) => summary(60 - index));
+    mockApi((request) => {
+      const match = /^\/api\/v1\/pages\/7\/versions\?limit=50&offset=(\d+)$/.exec(request.url);
+      if (!match) return undefined;
+      const offset = Number(match[1]);
+      return jsonResponse(200, versions.slice(offset, offset + 50));
+    });
+    renderPanel();
+
+    const list = await screen.findByRole('list', { name: 'Versions' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(50);
+
+    // Another member edits: a new snapshot is added at the head before "Load older" is used.
+    versions = [summary(61), ...versions];
+    await user.click(screen.getByRole('button', { name: 'Load older versions' }));
+
+    await waitFor(() => {
+      expect(within(list).getAllByRole('listitem')).toHaveLength(60);
+    });
+    const revisions = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(new Set(revisions).size).toBe(revisions.length);
+  });
+
   it('blocks saving and restoring while the editor has unsaved changes', async () => {
     const user = userEvent.setup();
     mockApi(listVersions, getVersion);
