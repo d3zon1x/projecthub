@@ -99,6 +99,7 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 | Tooling | uv, ruff, mypy (strict), pytest |
 | Infra | Docker, Docker Compose, GitHub Actions |
 | Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS, React Router, TanStack Query, Radix UI, CodeMirror 6, react-markdown, dnd-kit |
+| PDF export | WeasyPrint 70 (Pango, HarfBuzz), markdown-it-py with GFM and footnote plugins, nh3, Pygments, DejaVu fonts |
 | Frontend tooling | npm, ESLint, Prettier, Vitest, Testing Library, openapi-typescript |
 
 ## Architecture
@@ -351,6 +352,39 @@ frontend/
   "Reload latest", "Overwrite with mine" or copying the text first.
 - **Design tokens.** All colors live in `app/styles/tokens.css` and are mapped into the Tailwind theme;
   Tailwind's default palette is switched off, so no other colors can be used.
+
+### PDF export
+
+A page is rendered on the server, so the PDF is the same whichever browser asks for it. The pipeline:
+
+1. **Markdown to HTML** (`app/pdf/markdown.py`): markdown-it-py with the GFM-like preset, footnotes and task
+   lists, so the output matches the web preview. Raw HTML in a page is printed as text, never interpreted.
+2. **Sanitising:** the HTML passes an allowlist (`nh3`) of tags and attributes once more. Links allow only
+   `http`, `https` and `mailto`; styles are limited to table column alignment.
+3. **Code highlighting:** Pygments writes CSS classes, not inline styles; the colour rules come from the
+   same module and are printed with the page.
+4. **Layout** (`app/pdf/templates/print.css`, `document.html`): WeasyPrint prints the HTML with an A4 page
+   and 22/20/24 mm margins. The footer shows the page title on the left and "n / total" on the right. The
+   first sheet of each page has its title and a line with the project name (members only) and the update
+   date. Subpages start on a new sheet, in tree order.
+5. **Images:** only images attached to the exported pages are included. WeasyPrint loads them through
+   `AttachmentOnlyFetcher`, which reads them from storage and refuses every other address (other sites,
+   `file:`, data URLs, internal hosts, other attachments). A refused image is left out of the PDF, so
+   exporting cannot make the server send requests or read files.
+
+**Fonts.** The stylesheet uses DejaVu Serif (body), DejaVu Sans (headings, footer) and DejaVu Sans Mono
+(code). The Docker image and CI install `fonts-dejavu-core`; no font is downloaded at render time.
+
+**Limits**
+- At most 100 pages per PDF (`MAX_EXPORT_PAGES`); a larger tree is exported in parts.
+- 10 PDF exports per minute per user, or per client IP on share links (`PDF_EXPORTS_PER_MINUTE`).
+- A PDF is rendered within the request, so a large tree takes a few seconds.
+- Mermaid diagrams and other fenced diagrams print as their source code.
+- Attachment links print as plain text (the file itself is only reachable in the app).
+- Images from other sites are left out, as described above.
+- DejaVu covers Latin, Cyrillic and Greek. Chinese, Japanese, Korean and most emoji need another font,
+  which is not installed, so they may print as boxes.
+- Footnote ids are prefixed per page, so several pages in one PDF do not clash.
 
 ## Getting started
 
