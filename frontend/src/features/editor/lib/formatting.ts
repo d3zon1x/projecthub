@@ -116,3 +116,53 @@ export function toggleCodeBlock(doc: string, from: number, to: number): TextEdit
     selection: { anchor: start, head: start + insert.length },
   };
 }
+
+/** Line breaks that put text inserted after `before` on a paragraph of its own. */
+export function paddingBefore(before: string): string {
+  if (before === '' || before.endsWith('\n\n')) return '';
+  return before.endsWith('\n') ? '\n' : '\n\n';
+}
+
+/** Line breaks that keep `after` on a paragraph of its own after inserted text. */
+export function paddingAfter(after: string): string {
+  if (after === '' || after.startsWith('\n\n')) return '';
+  return after.startsWith('\n') ? '\n' : '\n\n';
+}
+
+export type InsertBlock = 'h1' | 'h2' | 'h3' | 'code_block' | 'table' | 'quote' | 'divider';
+
+/** Each block's Markdown and the part of it to select, so it can be typed over. */
+const BLOCK_TEMPLATES: Record<InsertBlock, { text: string; select: [number, number] }> = {
+  h1: { text: '# Heading', select: [2, 9] },
+  h2: { text: '## Heading', select: [3, 10] },
+  h3: { text: '### Heading', select: [4, 11] },
+  code_block: { text: '```\n\n```', select: [4, 4] },
+  table: {
+    text: '| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |',
+    select: [2, 8],
+  },
+  quote: { text: '> Quote', select: [2, 7] },
+  divider: { text: '---', select: [3, 3] },
+};
+
+/**
+ * Insert a block at the cursor as a paragraph of its own: on the cursor's line when it is blank,
+ * otherwise after it. Blank lines around it keep it apart from its neighbours (a `---` right under
+ * text would make that text a heading).
+ */
+export function insertBlock(doc: string, at: number, block: InsertBlock): TextEdit {
+  const { start, end } = lineBlock(doc, at, at);
+  const blank = doc.slice(start, end).trim() === '';
+  const from = blank ? start : end;
+  const to = end;
+  const before = paddingBefore(doc.slice(0, from));
+  const after = paddingAfter(doc.slice(to));
+  const template = BLOCK_TEMPLATES[block];
+  const offset = from + before.length;
+  return {
+    from,
+    to,
+    insert: before + template.text + after,
+    selection: { anchor: offset + template.select[0], head: offset + template.select[1] },
+  };
+}

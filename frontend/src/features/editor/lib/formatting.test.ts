@@ -1,5 +1,8 @@
 import {
+  insertBlock,
   insertLink,
+  paddingAfter,
+  paddingBefore,
   toggleBlockFormat,
   toggleCodeBlock,
   toggleWrap,
@@ -76,5 +79,48 @@ describe('toggleCodeBlock', () => {
     const fenced = toggleCodeBlock('run\nit', 0, 6);
     expect(fenced.insert).toBe('```\nrun\nit\n```');
     expect(toggleCodeBlock(fenced.insert, 0, fenced.insert.length).insert).toBe('run\nit');
+  });
+});
+
+describe('paddingBefore and paddingAfter', () => {
+  it('put inserted text on a paragraph of its own', () => {
+    expect(paddingBefore('')).toBe('');
+    expect(paddingBefore('Text')).toBe('\n\n');
+    expect(paddingBefore('Text\n')).toBe('\n');
+    expect(paddingBefore('Text\n\n')).toBe('');
+    expect(paddingAfter('')).toBe('');
+    expect(paddingAfter('Text')).toBe('\n\n');
+    expect(paddingAfter('\nText')).toBe('\n');
+    expect(paddingAfter('\n\nText')).toBe('');
+  });
+});
+
+describe('insertBlock', () => {
+  it('uses a blank line and selects the placeholder', () => {
+    const doc = 'Intro\n\n\n\nOutro';
+    const edit = insertBlock(doc, 7, 'h2');
+
+    expect(apply(doc, edit)).toBe('Intro\n\n## Heading\n\nOutro');
+    expect(apply(doc, edit).slice(edit.selection.anchor, edit.selection.head)).toBe('Heading');
+  });
+
+  it('goes after a line with text, with blank lines around it', () => {
+    const doc = 'First line\nNext line';
+    const edit = insertBlock(doc, 3, 'divider');
+
+    expect(apply(doc, edit)).toBe('First line\n\n---\n\nNext line');
+    expect(edit.selection.anchor).toBe(edit.selection.head);
+  });
+
+  it('inserts into an empty page without padding', () => {
+    expect(apply('', insertBlock('', 0, 'quote'))).toBe('> Quote');
+  });
+
+  it('puts the cursor inside a new code block and selects a table header', () => {
+    const code = insertBlock('', 0, 'code_block');
+    expect(code.selection).toEqual({ anchor: 4, head: 4 });
+
+    const table = insertBlock('', 0, 'table');
+    expect(apply('', table).slice(table.selection.anchor, table.selection.head)).toBe('Column');
   });
 });
