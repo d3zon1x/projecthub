@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -49,6 +50,33 @@ describe('MarkdownPreview', () => {
       'rel',
       'noopener noreferrer nofollow',
     );
+  });
+
+  it('links footnotes to targets that exist and scrolls to them in place', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const container = renderMarkdown('Text with a note.[^1]\n\n[^1]: The note.');
+
+    const reference = container.querySelector<HTMLAnchorElement>('sup a');
+    if (!reference) throw new Error('footnote reference is missing');
+    const targetId = decodeURIComponent(reference.hash.slice(1));
+    const target = document.getElementById(targetId);
+    expect(target).toHaveTextContent('The note.');
+
+    const backReference = target?.querySelector<HTMLAnchorElement>('a[data-footnote-backref]');
+    expect(document.getElementById(decodeURIComponent(backReference?.hash.slice(1) ?? ''))).toBe(
+      reference,
+    );
+
+    await user.click(reference);
+    expect(scrollIntoView.mock.contexts).toContain(target);
+    expect(window.location.hash).toBe('');
+  });
+
+  it('keeps ids from user text prefixed, so they cannot clobber globals', () => {
+    const container = renderMarkdown('Note[^location]\n\n[^location]: here');
+
+    expect(container.querySelector('[id="location"], [name="location"]')).toBeNull();
   });
 
   it('loads attachment images through the authenticated client', () => {

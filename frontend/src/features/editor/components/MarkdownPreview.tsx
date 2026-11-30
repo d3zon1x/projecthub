@@ -1,12 +1,19 @@
 import { memo } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
-import rehypeSanitize from 'rehype-sanitize';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 
 import { AttachmentImage } from '@/features/attachments/components/AttachmentImage';
 import { AttachmentLink } from '@/features/attachments/components/AttachmentLink';
 import { attachmentIdFromUrl } from '@/features/attachments/lib/attachmentUrl';
+
+/**
+ * remark-gfm already prefixes every id it derives from user text (footnotes) with `user-content-`,
+ * and raw HTML is skipped, so users cannot set ids. Letting the sanitiser prefix them again would
+ * break footnote links (`#user-content-fn-1` pointing at `user-content-user-content-fn-1`).
+ */
+const sanitizeSchema = { ...defaultSchema, clobberPrefix: '' };
 
 const components: Components = {
   img: ({ src, alt = '', title }) => {
@@ -17,7 +24,8 @@ const components: Components = {
     }
     return <img src={source} alt={alt} title={title} loading="lazy" referrerPolicy="no-referrer" />;
   },
-  a: ({ href, children, title }) => {
+  // `node` is react-markdown's syntax tree node; every other prop passed the sanitiser.
+  a: ({ node, href, children, ...attributes }) => {
     const attachmentId = attachmentIdFromUrl(href);
     if (href && attachmentId !== null) {
       const filename = typeof children === 'string' ? children : 'attachment';
@@ -27,11 +35,26 @@ const components: Components = {
         </AttachmentLink>
       );
     }
+    if (href?.startsWith('#')) {
+      // In-page links (footnotes) scroll inside the preview instead of changing the URL.
+      return (
+        <a
+          {...attributes}
+          href={href}
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
+          }}
+        >
+          {children}
+        </a>
+      );
+    }
     const external = href !== undefined && /^https?:\/\//i.test(href);
     return (
       <a
+        {...attributes}
         href={href}
-        title={title}
         {...(external ? { target: '_blank', rel: 'noopener noreferrer nofollow' } : {})}
       >
         {children}
@@ -50,7 +73,10 @@ export const MarkdownPreview = memo(function MarkdownPreview({ content }: { cont
       <Markdown
         skipHtml
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSanitize, [rehypeHighlight, { detect: false }]]}
+        rehypePlugins={[
+          [rehypeSanitize, sanitizeSchema],
+          [rehypeHighlight, { detect: false }],
+        ]}
         components={components}
       >
         {content}
