@@ -13,6 +13,8 @@
 
   --ph-border: #2a2a27;
   --ph-border-strong: #2f2f2c;
+  /* Edges of form controls need 3:1 against bg, raised and sidebar (WCAG 1.4.11). */
+  --ph-border-input: #6b6964;
 
   --ph-text: #e8e6e1;
   --ph-text-strong: #f2f0eb;

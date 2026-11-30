@@ -121,7 +121,7 @@ export function MovePageDialog({ page, pages, onMove, onOpenChange }: MovePageDi
             onChange={(event) => {
               setPosition(Number(event.target.value));
             }}
-            className="h-8 rounded-sm border border-border-strong bg-bg px-2 text-base text-text focus-visible:border-accent focus-visible:outline-none"
+            className="h-8 rounded-sm border border-border-input bg-bg px-2 text-base text-text focus-visible:border-accent focus-visible:outline-none"
           >
             <option value={0}>At the top</option>
             {siblings.map((sibling, index) => (

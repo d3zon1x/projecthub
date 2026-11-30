@@ -2,7 +2,7 @@ import { clsx } from 'clsx';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
 const controlClasses = clsx(
-  'w-full rounded-sm border border-border-strong bg-bg px-2.5 text-base text-text',
+  'w-full rounded-sm border border-border-input bg-bg px-2.5 text-base text-text',
   'placeholder:text-text-faint transition-colors hover:border-text-faint',
   'focus-visible:border-accent focus-visible:outline-none disabled:opacity-50',
   'aria-invalid:border-danger',

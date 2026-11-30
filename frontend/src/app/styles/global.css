@@ -16,6 +16,7 @@
   --color-active: var(--ph-active);
   --color-border: var(--ph-border);
   --color-border-strong: var(--ph-border-strong);
+  --color-border-input: var(--ph-border-input);
   --color-text: var(--ph-text);
   --color-text-strong: var(--ph-text-strong);
   --color-text-muted: var(--ph-text-muted);
