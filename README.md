@@ -29,15 +29,18 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - Sign-in and registration with the same validation as the API; when the token expires, a dialog asks for
   the password again over the current screen and the failed requests are retried, so no typing is lost
 - Project list with roles, project settings and a members dialog (add by login, remove, leave)
-- Sidebar page tree built from the flat page list: create, rename inline (F2), drag and drop or a keyboard
-  "Move to…" dialog, delete to the trash; expanded pages are remembered
+- Sidebar page tree built from the flat page list: create, rename inline (F2), drag and drop, "Move up/down"
+  (also `Alt+↑/↓`) and a "Move to…" dialog with the new parent and position, delete to the trash; expanded
+  pages are remembered
 - Markdown editor (CodeMirror 6) with `Source | Split | Preview` modes, synced scrolling, `Ctrl+B`, `Ctrl+I`,
   `Ctrl+Shift+K` (link) and `Ctrl+S`; autosave 1.5 s after the last change, with a conflict dialog on `409`
 - Sanitised preview (GitHub-flavoured Markdown, highlighted code, no raw HTML); attached images are loaded
   with the access token
 - Version history drawer, `Ctrl+K` search palette, trash, attachments (paste or drop into the editor, with
   upload progress) and `.md` import (file picker or drop on the sidebar) and export
-- Dark, keyboard-friendly interface that works down to tablet width
+- Unsaved text is kept: a local draft backup, a guard before leaving a page, and clear messages when saving
+  is impossible (offline, conflict, lost access, another account signed in in a different tab)
+- Dark, keyboard-friendly interface that works down to tablet width and respects "reduce motion"
 
 ## Tech stack
 
@@ -126,7 +129,8 @@ frontend/
   openapi.json          # exported from the backend (make openapi)
   src/
     api/                # schema.ts (generated types), client.ts (the only HTTP client), ApiError,
-                        # authStorage, session.ts (session-expiry handling), queryKeys
+                        # authStorage, session.ts (session expiry, which user this tab works for),
+                        # queryKeys
     app/                # providers, routes, layouts (workspace, sidebar), styles and design tokens
     components/         # design-system primitives: Button, Modal, Menu, Toast, SegmentedControl, ...
     features/
@@ -140,6 +144,40 @@ frontend/
   "Session expired" dialog; every request that fails meanwhile waits and is sent again after signing in.
 - **Types come from the API.** `npm run gen:api` turns `openapi.json` into `src/api/schema.ts`; CI fails
   if the committed types do not match the schema.
+- **Unsaved text is never dropped silently.**
+  - Every change is copied to `localStorage` under `projecthub.draft.{userId}.{pageId}.{baseRevision}`.
+    The copy is cleared only after the server confirms the save, and kept after a failed save, a conflict
+    or lost access.
+  - When a page opens and this browser has a different draft, the user can restore or discard it. A
+    restored draft is saved against its own base revision, so if the page changed meanwhile the conflict
+    dialog appears instead of a silent overwrite.
+  - Leaving a page with unsaved edits saves them first; only when saving fails, the app is offline or a
+    conflict is open does it ask "Stay" or "Discard". Closing the tab asks while anything is unsaved.
+  - A `403`/`404` on save stops autosaving and says that access was lost, with "Copy text".
+  - Drafts stay in this browser after signing out (keyed by user, so another account never sees them).
+- **Access token in `localStorage`.** The API only accepts bearer tokens (no cookie session, no refresh
+  token), and moving to an httpOnly cookie would need backend and CSRF changes. The token survives a
+  reload and is shared by tabs, but any script running in the page could read it, so script injection is
+  prevented in layers:
+  - the Content Security Policy below allows scripts only from the app's own files;
+  - Markdown is rendered with `react-markdown` without raw HTML (`skipHtml`) and sanitised with
+    `rehype-sanitize`; search snippets are parsed into plain text and `<mark>`;
+  - nothing uses `dangerouslySetInnerHTML` or `innerHTML`.
+
+  The token expires after one hour. A tab remembers which user it signed in as and refuses to send a token
+  that another tab replaced with a different account's (or removed); it then asks to reload.
+- **Security headers.** nginx (`frontend/nginx.conf`, headers in `frontend/security-headers.conf`) sends a
+  Content Security Policy (`default-src 'self'`, `script-src 'self'`, `connect-src 'self'`,
+  `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`
+  and `Referrer-Policy: strict-origin-when-cross-origin`. Two choices are deliberate:
+  - `style-src` allows `'unsafe-inline'`, because CodeMirror and Radix (scroll lock) insert `<style>`
+    elements at runtime;
+  - `img-src` is `'self' blob: data:`, so images from other sites are not loaded in pages (no tracking
+    pixels); attachments are shown through `blob:` URLs.
+
+  The image runs nginx as a non-root user on port 8080, compresses text responses with gzip, caches
+  hashed assets for a year and revalidates `index.html` on every load. CI starts the built image and
+  checks the user and the headers.
 - **Pure logic is unit tested.** Tree building, move validation and drop projection (`pages/lib/tree.ts`),
   the autosave state machine (`editor/lib/autosave.ts`), search snippet parsing and Markdown formatting
   commands have no React in them.
@@ -195,7 +233,7 @@ make up          # db, localstack, api and frontend; migrations run on api start
 make down        # stop the stack
 ```
 
-The web app is served at `http://localhost:8080` (nginx serves the build and proxies `/api`), the API at
+The web app is served at `http://localhost:8080` (non-root nginx serves the build and proxies `/api`), the API at
 `http://localhost:8000`, with interactive docs at `http://localhost:8000/docs`.
 
 ## Development
