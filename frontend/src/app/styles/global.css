@@ -6,6 +6,7 @@
 @import '@fontsource/geist-mono/500.css';
 @import './tokens.css';
 @import './prose.css';
+@import './motion.css';
 
 @theme inline {
   --color-*: initial;

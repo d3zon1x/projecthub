@@ -23,8 +23,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    // CSS is not needed in tests, except the design tokens, which a test checks for contrast.
-    css: { include: [/tokens\.css/] },
+    // CSS is not needed in tests, except the stylesheets whose rules are checked directly.
+    css: { include: [/tokens\.css/, /motion\.css/] },
     restoreMocks: true,
   },
 });
