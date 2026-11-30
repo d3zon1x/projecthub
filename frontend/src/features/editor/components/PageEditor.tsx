@@ -258,7 +258,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
   };
 
   const changeDrawerTab = (tab: DrawerTab | null) => {
-    if (drawerTab === 'ai' && tab === null) assistant.closePanel();
+    if (tab === null) assistant.closePanel();
     setDrawerTab(tab);
   };
 

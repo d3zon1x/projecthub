@@ -99,7 +99,6 @@ export function useEditorAssistant(
   };
 
   const askForInstruction = (next: InstructionTarget) => {
-    focusMovedToPanel.current = true;
     setTarget(next);
     setFocusInstruction(true);
     openPanel();
@@ -258,9 +257,11 @@ export function useEditorAssistant(
       replaceSelection((text) => ({ action: 'translate', text, options: { language } }));
     },
     customInstruction: () => {
+      focusMovedToPanel.current = true;
       askForInstruction('auto');
     },
     writeAtCursor: () => {
+      focusMovedToPanel.current = true;
       askForInstruction('cursor');
     },
   };

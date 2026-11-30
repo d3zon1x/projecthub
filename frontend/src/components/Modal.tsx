@@ -58,7 +58,11 @@ export function Modal({
       contentRef.current;
     target?.focus();
   };
-  const preventEscape = dismissible ? undefined : preventDefault;
+  /** Escape typed in the page behind a non-modal sheet (the editor) belongs to that page. */
+  const handleEscape = (event: KeyboardEvent) => {
+    const focusInside = contentRef.current?.contains(document.activeElement) ?? false;
+    if (!dismissible || (!modal && !focusInside)) event.preventDefault();
+  };
   const preventOutside = dismissible && modal ? undefined : preventDefault;
 
   return (
@@ -69,7 +73,7 @@ export function Modal({
           ref={contentRef}
           onOpenAutoFocus={focusBody}
           {...(description ? {} : { 'aria-describedby': undefined })}
-          onEscapeKeyDown={preventEscape}
+          onEscapeKeyDown={handleEscape}
           onPointerDownOutside={preventOutside}
           onInteractOutside={preventOutside}
           className={clsx(

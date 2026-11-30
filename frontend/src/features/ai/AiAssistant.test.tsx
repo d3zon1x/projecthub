@@ -133,6 +133,9 @@ describe('AI button', () => {
     expect(screen.getByRole('button', { name: 'AI' })).toHaveAttribute('aria-pressed', 'true');
     select(view, 'quick');
     expect(view.hasFocus).toBe(true);
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'AI assistant' })).toBeInTheDocument();
   });
 
   it('stays visible but disabled, with the reason, when AI is not configured', async () => {
@@ -289,7 +292,7 @@ describe('AI panel', () => {
     expect(view.state.doc.toString()).toBe('## The quick fox jumps.');
   });
 
-  it('closing the drawer stops the request', async () => {
+  it('closing the drawer from any tab stops the request', async () => {
     const user = userEvent.setup();
     let aborted = false;
     const fetchMock = mockApi(...pageRoutes(TEXT, true));
@@ -311,6 +314,7 @@ describe('AI panel', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Rewrite' }));
     await result();
 
+    await user.click(within(drawer).getByRole('tab', { name: 'History' }));
     await user.click(within(drawer).getByRole('button', { name: 'Close' }));
 
     expect(aborted).toBe(true);
@@ -357,6 +361,51 @@ describe('AI result', () => {
       undo(view);
     });
     expect(view.state.doc.toString()).toBe(TEXT);
+  });
+
+  it('leaves focus in the editor when the answer arrives while the user writes', async () => {
+    const user = userEvent.setup();
+    let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const fetchMock = mockApi(...pageRoutes(TEXT, true));
+    const handleOthers = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      if (typeof input === 'string' && input.endsWith('/ai')) {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller;
+            controller.enqueue(new TextEncoder().encode('event: delta\ndata: {"text":"fast"}\n\n'));
+          },
+        });
+        return Promise.resolve(new Response(body, { status: 200 }));
+      }
+      if (!handleOthers) throw new Error('no handlers');
+      return handleOthers(input, init);
+    });
+    renderPage();
+    const view = await openEditor(user);
+    select(view, 'quick fox');
+
+    await user.keyboard('{Control>}j{/Control}');
+    await screen.findByRole('menu', { name: 'Selection actions' });
+    await user.keyboard('{Home}{ArrowDown}{ArrowRight}');
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Improve' })).toHaveFocus();
+    });
+    await user.keyboard('{Enter}');
+    const panel = await result();
+    await within(panel).findByText('fast');
+    await waitFor(() => {
+      expect(view.hasFocus).toBe(true);
+    });
+
+    act(() => {
+      stream?.enqueue(new TextEncoder().encode('event: done\ndata: {"text":"fast fox"}\n\n'));
+      stream?.close();
+    });
+    await within(panel).findByText('Review the changes');
+
+    expect(view.hasFocus).toBe(true);
+    expect(within(panel).getByRole('button', { name: 'Accept' })).not.toHaveFocus();
   });
 
   it('rejects the result without changing the text, and retries the same request', async () => {
@@ -676,7 +725,7 @@ describe('context menu', () => {
     });
   });
 
-  it('opens submenus with the arrow keys and closes them with the left arrow', async () => {
+  it('opens submenus with the arrow keys and closes them with the left arrow or Escape', async () => {
     const user = userEvent.setup();
     mockApi(...pageRoutes(TEXT, true));
     renderPage();
@@ -698,6 +747,18 @@ describe('context menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Bold' })).not.toBeInTheDocument();
 
     await user.keyboard('{ArrowRight}');
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Bold' })).toHaveFocus();
+    });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(view.hasFocus).toBe(true);
+    });
+
+    await user.keyboard('{Control>}j{/Control}');
+    await screen.findByRole('menu', { name: 'Selection actions' });
+    await user.keyboard('{Home}{ArrowRight}');
     await waitFor(() => {
       expect(screen.getByRole('menuitem', { name: 'Bold' })).toHaveFocus();
     });

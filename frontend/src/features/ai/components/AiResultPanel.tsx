@@ -54,7 +54,9 @@ export function AiResultPanel({
   onCreatePage,
   creatingPage,
 }: AiResultPanelProps) {
+  const section = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
   const label = requestLabel(run.job.request);
   const writtenText = run.status === 'writing' ? run.text : '';
   const newPage = run.job.placement === 'page';
@@ -63,8 +65,18 @@ export function AiResultPanel({
     if (body.current) body.current.scrollTop = body.current.scrollHeight;
   }, [writtenText]);
 
+  // When the answer is ready, its main button takes focus, unless the user is busy elsewhere (typing in
+  // the editor): a keystroke meant for the text must not accept the result.
+  useEffect(() => {
+    if (run.status === 'writing') return;
+    const active = document.activeElement;
+    const drawer = section.current?.closest('[role="dialog"]');
+    if (!active || active === document.body || drawer?.contains(active)) primary.current?.focus();
+  }, [run.status, notice]);
+
   return (
     <section
+      ref={section}
       aria-label="AI result"
       className="flex max-h-[50vh] flex-col rounded-md border border-border-strong bg-bg"
     >
@@ -123,7 +135,7 @@ export function AiResultPanel({
             <Button
               size="sm"
               variant="primary"
-              autoFocus
+              ref={primary}
               loading={creatingPage}
               onClick={onCreatePage}
             >
@@ -136,7 +148,7 @@ export function AiResultPanel({
             <Button size="sm" onClick={onCopy}>
               Copy result
             </Button>
-            <Button size="sm" variant="primary" autoFocus onClick={onDismiss}>
+            <Button ref={primary} size="sm" variant="primary" onClick={onDismiss}>
               Close
             </Button>
           </>
@@ -149,7 +161,7 @@ export function AiResultPanel({
             <Button size="sm" onClick={onRetry}>
               Retry
             </Button>
-            <Button size="sm" variant="primary" autoFocus onClick={onAccept}>
+            <Button ref={primary} size="sm" variant="primary" onClick={onAccept}>
               Accept
             </Button>
           </>
@@ -159,7 +171,7 @@ export function AiResultPanel({
             <Button size="sm" variant="ghost" onClick={onDismiss}>
               Close
             </Button>
-            <Button size="sm" variant="primary" autoFocus onClick={onRetry}>
+            <Button ref={primary} size="sm" variant="primary" onClick={onRetry}>
               Retry
             </Button>
           </>
