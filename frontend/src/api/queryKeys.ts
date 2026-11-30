@@ -7,6 +7,9 @@ export const queryKeys = {
   projects: ['projects'] as const,
   project: (projectId: number) => ['projects', projectId] as const,
   members: (projectId: number) => ['projects', projectId, 'members'] as const,
+  invitations: (projectId: number) => ['projects', projectId, 'invitations'] as const,
+  /** An invitation seen through its emailed link; not under `projects`, since the reader is no member yet. */
+  invitationPreview: (token: string) => ['invitations', token] as const,
   pages: (projectId: number) => ['projects', projectId, 'pages'] as const,
   trash: (projectId: number) => ['projects', projectId, 'trash'] as const,
   search: (projectId: number, query: string) => ['projects', projectId, 'search', query] as const,

@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block content %}
+<p style="margin:0 0 12px;">Hi,</p>
+<p style="margin:0 0 20px;">{{ inviter }} invited you to the project <strong>{{ project_name }}</strong> on {{ product_name }}. The invitation works for 7 days.</p>
+<p style="margin:0 0 20px;">
+  <a href="{{ link }}" style="display:inline-block;padding:8px 14px;background:#e3a857;color:#151514;border-radius:4px;text-decoration:none;font-weight:600;">Open the invitation</a>
+</p>
+<p style="margin:0;font-size:13px;color:#77756f;">You can sign up with this address or sign in if you already have an account with it.</p>
+{% endblock %}

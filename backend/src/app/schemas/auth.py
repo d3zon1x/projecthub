@@ -17,6 +17,12 @@ class RegisterRequest(BaseModel):
     email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
     password: str = NewPassword
     repeat_password: str = NewPassword
+    invitation_token: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Token of a project invitation to this address; the account then starts verified",
+    )
 
 
 class LoginRequest(BaseModel):

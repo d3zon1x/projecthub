@@ -15,6 +15,9 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   the same answer whether the address is known or not); a reset signs out every session. Emails are sent by
   SMTP (Mailpit in development) with plain-text and HTML versions
 - Accounts must verify their email before adding members to a project
+- Invitations by email: an address with a verified account joins at once (and is told by email); any other
+  address gets a 7-day invitation link to sign up or sign in with it and accept. The owner sees pending
+  invitations and can resend (new link, new 7 days) or revoke them
 - Projects: create, list, view, update, delete
 - Project members: any member sees the member list; the owner adds registered users by login and removes participants; a participant can leave
 - Roles: `owner` (full control) and `participant` (read and edit, cannot delete the project or add members)
@@ -47,7 +50,11 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
   required; the members dialog explains why adding members waits for it
 - When the token expires, a dialog asks for the password again over the current screen and the failed
   requests are retried, so no typing is lost
-- Project list with roles, project settings and a members dialog (add by login, remove, leave)
+- Project list with roles, project settings and a members dialog (add by login or email, pending invitations
+  with resend and revoke, remove, leave)
+- Invitation page (`/invite?token=…`): who invited the address to which project, then "Create an account"
+  (the invited address filled in and locked), "Sign in", or "Accept" when signed in with that address; a
+  different signed-in account is offered "Sign out and continue"
 - Sidebar page tree built from the flat page list: create, rename inline (F2), drag and drop, "Move up/down"
   (also `Alt+↑/↓`) and a "Move to…" dialog with the new parent and position, delete to the trash; expanded
   pages are remembered
@@ -197,6 +204,21 @@ and its model in `models/__init__.py`.
 - Request limits for emails are counted in memory per process, like the other rate limits.
 - The reset page uses its token only when the form is sent, so mail scanners that open links do not use it
   up; the verify page confirms on load (once, even with React's double effects in development).
+
+**Invitations.**
+- `project_invitations` keeps the lowercased address, the role, the SHA-256 hash of the link's token, who
+  sent it, when it expires (7 days) and when it was accepted or revoked. A partial unique index allows one
+  pending invitation per project and address; inviting the same address again (or concurrently) renews that
+  invitation with a new token, so only the newest link works. Tokens never appear in API responses.
+- An address that belongs to a verified account is added at once; a pending invitation for it is closed.
+  Consequently the owner learns whether a verified account uses the address (`added` or `invited`), which
+  the owner must be verified to see.
+- The link proves the address, like a verification link: signing up through it with the same address
+  creates a verified account (no verification email), and accepting it verifies an account whose address
+  was not verified yet. Accepting requires the signed-in account's email to be the invited address; the
+  email field locked on the sign-up page is only a convenience, the server compares the addresses.
+- The invitation page reads the invitation without signing in; any unusable link (unknown, expired,
+  revoked, accepted) is the same `404`.
 
 **AI writing assistant.**
 - **Provider.** `LLMClient` is a `Protocol` with one method, `stream(messages, options)`, that yields the
@@ -391,7 +413,7 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | --- | --- | --- | --- |
 | `GET` | `/health` | Liveness check | public |
 | `GET` | `/ready` | Readiness check (database) | public |
-| `POST` | `/api/v1/auth/register` | Register a user (`login`, `email`, `password`, `repeat_password`) and email a verification link | public |
+| `POST` | `/api/v1/auth/register` | Register a user (`login`, `email`, `password`, `repeat_password`, optional `invitation_token`) and email a verification link | public |
 | `POST` | `/api/v1/auth/login` | Sign in with the login or the email; returns the token and the login | public |
 | `GET` | `/api/v1/auth/me` | The signed-in account: login, email, whether it is verified | authenticated |
 | `POST` | `/api/v1/auth/verify-email` | Confirm the email with the token from the link | public |
@@ -407,6 +429,12 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 | `GET` | `/api/v1/projects/{project_id}/members` | Members with their roles, the owner first | member |
 | `POST` | `/api/v1/projects/{project_id}/members` | Add a member by login | owner |
 | `DELETE` | `/api/v1/projects/{project_id}/members/{login}` | Remove a participant (owner) or leave the project (own login); the owner cannot be removed | member |
+| `POST` | `/api/v1/projects/{project_id}/invitations` | Add by `email`: a verified account joins at once (`outcome: "added"`), any other address gets an invitation link (`"invited"`); inviting again renews the pending invitation | owner, verified |
+| `GET` | `/api/v1/projects/{project_id}/invitations` | Pending invitations (expired ones flagged), newest first | owner |
+| `POST` | `/api/v1/projects/{project_id}/invitations/{invitation_id}/resend` | Email a new link valid for 7 more days; the old link stops working | owner, verified |
+| `DELETE` | `/api/v1/projects/{project_id}/invitations/{invitation_id}` | Revoke a pending invitation | owner |
+| `GET` | `/api/v1/invitations/{token}` | Project name, inviter and invited address behind a link | public |
+| `POST` | `/api/v1/invitations/{token}/accept` | Join the project; the signed-in account's email must be the invited address | authenticated |
 | `POST` | `/api/v1/projects/{project_id}/pages` | Create a page (`title`, optional `parent_id`) | member |
 | `GET` | `/api/v1/projects/{project_id}/pages` | Flat list of pages without content, ordered by parent and position | member |
 | `GET` | `/api/v1/projects/{project_id}/pages?q=...&limit=20` | Full-text search, best match first, with `snippet` (`limit` ≤ 100) | member |

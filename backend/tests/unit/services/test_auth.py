@@ -8,6 +8,7 @@ from app.core.security import decode_access_token, hash_password, hash_token, ve
 from app.email.mailer import AccountMailer
 from app.models.user import User
 from app.models.user_token import TokenPurpose
+from app.repositories.project_invitation import ProjectInvitationRepository
 from app.repositories.user import UserConflict
 from app.repositories.user_token import UserTokenRepository
 from app.services.auth import AuthService
@@ -28,14 +29,28 @@ def mailer() -> MagicMock:
 
 
 @pytest.fixture
+def invitations() -> MagicMock:
+    repository: MagicMock = create_autospec(ProjectInvitationRepository, instance=True)
+    return repository
+
+
+@pytest.fixture
 def service(
     session: MagicMock,
     users: MagicMock,
     tokens: MagicMock,
+    invitations: MagicMock,
     mailer: MagicMock,
     settings: Settings,
 ) -> AuthService:
-    return AuthService(session=session, users=users, tokens=tokens, mailer=mailer, settings=settings)
+    return AuthService(
+        session=session,
+        users=users,
+        tokens=tokens,
+        invitations=invitations,
+        mailer=mailer,
+        settings=settings,
+    )
 
 
 def _user(**fields: object) -> User:

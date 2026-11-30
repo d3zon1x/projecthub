@@ -8,6 +8,7 @@ import { RegisterPage } from '@/features/auth/components/RegisterPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { ResetPasswordPage } from '@/features/auth/components/ResetPasswordPage';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
+import { InvitationPage } from '@/features/invitations/components/InvitationPage';
 import { PageScreen } from '@/features/pages/components/PageScreen';
 import { ProjectHome } from '@/features/projects/components/ProjectHome';
 import { ProjectsPage } from '@/features/projects/components/ProjectsPage';
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/check-email', element: <CheckEmailPage /> },
+      { path: '/invite', element: <InvitationPage /> },
       {
         element: <RequireAuth />,
         children: [

@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block content %}
+<p style="margin:0 0 12px;">Hi {{ login }},</p>
+<p style="margin:0 0 20px;">{{ inviter }} added you to the project <strong>{{ project_name }}</strong>.</p>
+<p style="margin:0;">
+  <a href="{{ link }}" style="display:inline-block;padding:8px 14px;background:#e3a857;color:#151514;border-radius:4px;text-decoration:none;font-weight:600;">Open the project</a>
+</p>
+{% endblock %}

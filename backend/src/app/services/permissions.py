@@ -8,7 +8,15 @@ from dataclasses import dataclass
 
 from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.models.project import Project, ProjectRole
+from app.models.user import User
 from app.repositories.project import ProjectRepository
+
+
+def require_verified_email(user: User | None) -> User:
+    """Adding people to a project needs a verified address, so invitations come from a known sender."""
+    if user is None or user.email_verified_at is None:
+        raise PermissionDeniedError("Verify your email address before adding members")
+    return user
 
 
 @dataclass(frozen=True, slots=True)

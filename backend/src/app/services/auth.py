@@ -16,6 +16,7 @@ from app.core.security import (
 from app.email.mailer import AccountMailer
 from app.models.user import User
 from app.models.user_token import TokenPurpose
+from app.repositories.project_invitation import ProjectInvitationRepository
 from app.repositories.user import UserConflict, UserRepository
 from app.repositories.user_token import UserTokenRepository
 
@@ -58,25 +59,52 @@ class AuthService:
         session: Session,
         users: UserRepository,
         tokens: UserTokenRepository,
+        invitations: ProjectInvitationRepository,
         mailer: AccountMailer,
         settings: Settings,
     ) -> None:
         self._session = session
         self._users = users
         self._tokens = tokens
+        self._invitations = invitations
         self._mailer = mailer
         self._settings = settings
 
-    def register(self, *, login: str, email: str, password: str, repeat_password: str) -> User:
+    def register(
+        self,
+        *,
+        login: str,
+        email: str,
+        password: str,
+        repeat_password: str,
+        invitation_token: str | None = None,
+    ) -> User:
+        """Create an account and email a verification link.
+
+        Signing up through a project invitation sent to the same address proves the address already:
+        the account starts verified and no verification email is sent.
+        """
         if password != repeat_password:
             raise ValidationError("Passwords do not match")
 
-        added = self._users.add(login=login, email=normalize_email(email), password_hash=hash_password(password))
+        address = normalize_email(email)
+        invited = invitation_token is not None and self._is_invited(invitation_token, address)
+        added = self._users.add(
+            login=login,
+            email=address,
+            password_hash=hash_password(password),
+            email_verified_at=datetime.now(UTC) if invited else None,
+        )
         if isinstance(added, UserConflict):
             raise ConflictError(CONFLICT_MESSAGES[added], field=added.value)
-        self._send_verification(added)
+        if not invited:
+            self._send_verification(added)
         self._session.commit()
         return added
+
+    def _is_invited(self, token: str, address: str) -> bool:
+        invitation = self._invitations.get_usable_by_token_hash(hash_token(token))
+        return invitation is not None and invitation.email == address
 
     def login(self, *, identifier: str, password: str) -> SignedIn:
         """``identifier`` is a login or, if it contains ``@``, an email address."""

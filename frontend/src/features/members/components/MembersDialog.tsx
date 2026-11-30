@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { UserMinus } from 'lucide-react';
+import { Mail, UserMinus } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 import { useNavigate } from 'react-router';
 
 import { errorMessage } from '@/api/ApiError';
 import { queryKeys } from '@/api/queryKeys';
-import type { Member, Project } from '@/api/types';
+import type { Invitation, Member, Project } from '@/api/types';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -19,9 +19,18 @@ import { toast } from '@/components/toastStore';
 import { useNeedsVerifiedEmail } from '@/features/auth/hooks/useAccount';
 import { useCurrentLogin } from '@/features/auth/hooks/useAuth';
 import { RoleBadge } from '@/features/projects/components/RoleBadge';
+import { formatDateTime } from '@/lib/time';
 
-import { useAddMember, useMembers, useRemoveMember } from '../hooks/useMembers';
-import { addMemberErrorMessage } from '../lib/memberErrors';
+import {
+  useAddMember,
+  useInvitations,
+  useInvite,
+  useMembers,
+  useRemoveMember,
+  useResendInvitation,
+  useRevokeInvitation,
+} from '../hooks/useMembers';
+import { addMemberErrorMessage, isEmailAddress } from '../lib/memberErrors';
 
 interface MembersDialogProps {
   project: Project;
@@ -31,26 +40,43 @@ interface MembersDialogProps {
 
 function AddMemberForm({ projectId }: { projectId: number }) {
   const addMember = useAddMember(projectId);
+  const invite = useInvite(projectId);
   const needsVerifiedEmail = useNeedsVerifiedEmail();
-  const [login, setLogin] = useState('');
+  const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const pending = addMember.isPending || invite.isPending;
 
   const handleSubmit = (event: SubmitEvent) => {
     event.preventDefault();
-    const trimmed = login.trim();
+    const trimmed = value.trim();
     if (!trimmed) {
-      setError('Enter the login of a registered user.');
+      setError('Enter the login of a registered user or an email address.');
       return;
     }
     setError(null);
+    const onError = (mutationError: Error) => {
+      setError(addMemberErrorMessage(mutationError, trimmed));
+    };
+    if (isEmailAddress(trimmed)) {
+      invite.mutate(trimmed, {
+        onSuccess: (result) => {
+          toast.success(
+            result.member
+              ? `${result.member.login} added to the project`
+              : `Invitation sent to ${trimmed}`,
+          );
+          setValue('');
+        },
+        onError,
+      });
+      return;
+    }
     addMember.mutate(trimmed, {
       onSuccess: () => {
         toast.success(`${trimmed} added to the project`);
-        setLogin('');
+        setValue('');
       },
-      onError: (mutationError) => {
-        setError(addMemberErrorMessage(mutationError, trimmed));
-      },
+      onError,
     });
   };
 
@@ -64,28 +90,111 @@ function AddMemberForm({ projectId }: { projectId: number }) {
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <Input
-            label="Add a member by login"
-            name="login"
+            label="Add a member by login or email"
+            name="member"
             autoComplete="off"
-            maxLength={64}
+            maxLength={254}
+            hint="An email address without an account gets an invitation link."
             disabled={needsVerifiedEmail}
-            value={login}
+            value={value}
             onChange={(event) => {
-              setLogin(event.target.value);
+              setValue(event.target.value);
             }}
           />
         </div>
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={needsVerifiedEmail}
-          loading={addMember.isPending}
-        >
+        <Button type="submit" variant="primary" disabled={needsVerifiedEmail} loading={pending}>
           Add
         </Button>
       </div>
       <InlineError message={error} />
     </form>
+  );
+}
+
+function invitationStatus(invitation: Invitation): string {
+  const sender = invitation.invited_by ? `Invited by ${invitation.invited_by}` : 'Invited';
+  return invitation.expired
+    ? `${sender} · expired`
+    : `${sender} · valid until ${formatDateTime(invitation.expires_at)}`;
+}
+
+/** Invitations sent by email that nobody has accepted yet (owner only). */
+function PendingInvitations({ projectId }: { projectId: number }) {
+  const invitations = useInvitations(projectId, true);
+  const resend = useResendInvitation(projectId);
+  const revoke = useRevokeInvitation(projectId);
+  const [toRevoke, setToRevoke] = useState<Invitation | null>(null);
+
+  if (!invitations.isSuccess || invitations.data.length === 0) return null;
+
+  return (
+    <section aria-labelledby="pending-invitations" className="flex flex-col gap-1">
+      <h3 id="pending-invitations" className="text-sm font-medium text-text-muted">
+        Pending invitations
+      </h3>
+      <ul aria-label="Pending invitations" className="flex flex-col">
+        {invitations.data.map((invitation) => (
+          <li
+            key={invitation.id}
+            className="flex items-center gap-2.5 border-b border-border py-2 last:border-b-0"
+          >
+            <Mail aria-hidden className="size-4 shrink-0 text-text-faint" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-text">{invitation.email}</p>
+              <p className="truncate text-sm text-text-muted">{invitationStatus(invitation)}</p>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={resend.isPending && resend.variables === invitation.id}
+              onClick={() => {
+                resend.mutate(invitation.id, {
+                  onSuccess: () => {
+                    toast.success(`Invitation sent to ${invitation.email} again`);
+                  },
+                  onError: (error) => {
+                    toast.error(errorMessage(error));
+                  },
+                });
+              }}
+            >
+              Resend
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setToRevoke(invitation);
+              }}
+            >
+              Revoke
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={toRevoke !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setToRevoke(null);
+        }}
+        title="Revoke invitation?"
+        message={`The link sent to ${toRevoke?.email ?? ''} will stop working.`}
+        confirmLabel="Revoke"
+        pending={revoke.isPending}
+        onConfirm={() => {
+          if (!toRevoke) return;
+          revoke.mutate(toRevoke.id, {
+            onSuccess: () => {
+              toast.success('Invitation revoked');
+              setToRevoke(null);
+            },
+            onError: (error) => {
+              toast.error(errorMessage(error));
+            },
+          });
+        }}
+      />
+    </section>
   );
 }
 
@@ -150,6 +259,7 @@ export function MembersDialog({ project, open, onOpenChange }: MembersDialogProp
       >
         <div className="flex flex-col gap-4">
           {isOwner && <AddMemberForm projectId={project.id} />}
+          {isOwner && <PendingInvitations projectId={project.id} />}
           {members.isPending && (
             <div className="flex flex-col gap-2">
               {[0, 1, 2].map((row) => (

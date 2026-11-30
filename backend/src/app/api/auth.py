@@ -8,6 +8,7 @@ from app.core.rate_limit import RateLimiter
 from app.email.base import EmailSender, OutgoingEmail, deliver_quietly
 from app.email.mailer import AccountMailer
 from app.models.user import User
+from app.repositories.project_invitation import ProjectInvitationRepository
 from app.repositories.user import UserRepository
 from app.repositories.user_token import UserTokenRepository
 from app.schemas.auth import (
@@ -47,6 +48,7 @@ def get_auth_service(session: SessionDep, settings: SettingsDep, mailer: Account
         session=session,
         users=UserRepository(session),
         tokens=UserTokenRepository(session),
+        invitations=ProjectInvitationRepository(session),
         mailer=mailer,
         settings=settings,
     )
@@ -83,6 +85,7 @@ def register_user(payload: RegisterRequest, service: AuthServiceDep) -> UserResp
         email=payload.email,
         password=payload.password,
         repeat_password=payload.repeat_password,
+        invitation_token=payload.invitation_token,
     )
     return UserResponse.model_validate(user)
 

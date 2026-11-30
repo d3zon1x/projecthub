@@ -15,6 +15,10 @@ export type Project = Schemas['ProjectResponse'];
 export type ProjectRole = Schemas['ProjectRole'];
 export type ProjectUpsertRequest = Schemas['ProjectUpsertRequest'];
 export type Member = Schemas['MemberResponse'];
+export type Invitation = Schemas['InvitationResponse'];
+export type InviteResult = Schemas['InviteResultResponse'];
+export type InvitationPreview = Schemas['InvitationPreviewResponse'];
+export type AcceptedInvitation = Schemas['AcceptedInvitationResponse'];
 
 export type PageSummary = Schemas['PageSummaryResponse'];
 export type Page = Schemas['PageResponse'];

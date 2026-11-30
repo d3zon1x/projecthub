@@ -1,0 +1,5 @@
+Hi {{ login }},
+
+{{ inviter }} added you to the project "{{ project_name }}" on {{ product_name }}:
+
+{{ link }}
