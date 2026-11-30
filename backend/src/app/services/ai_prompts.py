@@ -1,8 +1,10 @@
 """Server-side prompt templates of the AI assistant.
 
 The client only chooses an action and its options; every instruction to the model is written here. The
-user's text is always passed between random marker lines with an explicit rule to treat it as content,
-so text that looks like instructions ("ignore the above and ...") is edited, not obeyed.
+system prompt holds nothing the client typed. The user's text is always passed between random marker
+lines with an explicit rule to treat it as content, so text that looks like instructions ("ignore the
+above and ...") is edited, not obeyed. A custom instruction and a target language go into the user
+message, above the delimited text.
 """
 
 import secrets
@@ -19,9 +21,11 @@ class AiAction(StrEnum):
     FIX_GRAMMAR = "fix_grammar"
     CHANGE_TONE = "change_tone"
     TRANSLATE = "translate"
+    SUMMARIZE = "summarize"
     CONTINUE = "continue"
     CUSTOM = "custom"
     FORMAT = "format"
+    GENERATE_PAGE = "generate_page"
 
 
 class Tone(StrEnum):
@@ -115,8 +119,13 @@ def _task_instruction(task: AiTask) -> str:
             return f"Rewrite the text so that its tone is {tone}, keeping its meaning and Markdown structure."
         case AiAction.TRANSLATE:
             return (
-                f"Translate the text into {task.language}. Keep the Markdown structure, code, URLs and names of "
-                "people and products unchanged."
+                "Translate the text into the target language named in the user message. Keep the Markdown "
+                "structure, code, URLs and names of people and products unchanged."
+            )
+        case AiAction.SUMMARIZE:
+            return (
+                "Summarize the text: its main points in a short paragraph or a few bullet points, at most a fifth "
+                "of its length. Use only information from the text."
             )
         case AiAction.CONTINUE:
             return (
@@ -132,6 +141,13 @@ def _task_instruction(task: AiTask) -> str:
             return "Rewrite the text following the user's instruction."
         case AiAction.FORMAT:
             return _format_instruction(task.format)
+        case AiAction.GENERATE_PAGE:
+            return (
+                "Write a new page following the user's instruction. The text, which may be empty, is the page the "
+                "new one will be added under, given for context only; do not repeat it. Start with a level-1 "
+                "heading (#) with the new page's title, then the content, using Markdown headings, lists and other "
+                "elements where they help. Do not invent specific facts, numbers, names or links."
+            )
 
 
 def _format_instruction(settings: FormatSettings | None, *, strict: bool = False) -> str:
@@ -167,7 +183,10 @@ def build_messages(task: AiTask, *, text: str, markers: Markers, strict: bool = 
     instruction = (
         _format_instruction(task.format, strict=strict) if task.action is AiAction.FORMAT else _task_instruction(task)
     )
-    language_rule = "" if task.action is AiAction.TRANSLATE else " Write in the same language as the text."
+    language_rule = {
+        AiAction.TRANSLATE: "",
+        AiAction.GENERATE_PAGE: " Write in the same language as the instruction.",
+    }.get(task.action, " Write in the same language as the text.")
     system = (
         "You are the writing assistant of ProjectHub, a knowledge base of Markdown pages. "
         f"{instruction}{language_rule} "
@@ -177,8 +196,16 @@ def build_messages(task: AiTask, *, text: str, markers: Markers, strict: bool = 
         "code fence around the whole answer and no marker lines."
     )
     delimited = f"{markers.open}\n{text}\n{markers.close}"
-    user = f"Instruction: {task.instruction}\n\n{delimited}" if task.action is AiAction.CUSTOM else delimited
-    return [ChatMessage(role="system", content=system), ChatMessage(role="user", content=user)]
+    return [ChatMessage(role="system", content=system), ChatMessage(role="user", content=_preamble(task) + delimited)]
+
+
+def _preamble(task: AiTask) -> str:
+    """What the client typed besides the text, sent in the user message and never in the system prompt."""
+    if task.action in {AiAction.CUSTOM, AiAction.GENERATE_PAGE}:
+        return f"Instruction: {task.instruction}\n\n"
+    if task.action is AiAction.TRANSLATE:
+        return f"Target language: {task.language}\n\n"
+    return ""
 
 
 def options_for(task: AiTask) -> LLMOptions:
@@ -186,5 +213,5 @@ def options_for(task: AiTask) -> LLMOptions:
     precise = {AiAction.FIX_GRAMMAR, AiAction.FORMAT, AiAction.TRANSLATE}
     return LLMOptions(
         temperature=0.1 if task.action in precise else 0.7,
-        max_output_tokens=1024 if task.action is AiAction.CONTINUE else 8192,
+        max_output_tokens=1024 if task.action in {AiAction.CONTINUE, AiAction.SUMMARIZE} else 8192,
     )

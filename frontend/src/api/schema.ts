@@ -807,6 +807,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/export.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Page Pdf */
+        get: operations["export_page_pdf_api_v1_pages__page_id__export_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/shares/{token}/export.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Shared Pdf
+         * @description The shared page (or one of its shared subpages) as a PDF; subpages only when the link includes them.
+         */
+        get: operations["export_shared_pdf_api_v1_public_shares__token__export_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/ai": {
         parameters: {
             query?: never;
@@ -945,11 +982,6 @@ export interface components {
         /** CustomOptions */
         CustomOptions: {
             /**
-             * Instruction
-             * @description What to do with the text
-             */
-            instruction: string;
-            /**
              * Placement
              * @description replace: rewrite the text; insert: write new text after it (the text is context)
              * @default replace
@@ -969,7 +1001,12 @@ export interface components {
              * @description The selected Markdown
              */
             text: string;
-            options: components["schemas"]["CustomOptions"];
+            /**
+             * Instruction
+             * @description What the user asks for, in their words
+             */
+            instruction: string;
+            options?: components["schemas"]["CustomOptions"];
         };
         /** ErrorResponse */
         ErrorResponse: {
@@ -1034,6 +1071,28 @@ export interface components {
              */
             text: string;
             options: components["schemas"]["FormatOptions"];
+        };
+        /**
+         * GeneratePageRequest
+         * @description Answers with the Markdown of a new page (a ``#`` title line, then the content); nothing is created.
+         */
+        GeneratePageRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "generate_page";
+            /**
+             * Instruction
+             * @description What the user asks for, in their words
+             */
+            instruction: string;
+            /**
+             * Text
+             * @description The page the new one goes under, as context; may be empty
+             * @default
+             */
+            text: string;
         };
         /** GoogleSignInResponse */
         GoogleSignInResponse: {
@@ -1514,6 +1573,22 @@ export interface components {
             title: string;
             /** Position */
             position: number;
+        };
+        /**
+         * SummarizeRequest
+         * @description Answers with a summary of the text, which a client adds next to it rather than in its place.
+         */
+        SummarizeRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "summarize";
+            /**
+             * Text
+             * @description The selected Markdown
+             */
+            text: string;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -4599,6 +4674,149 @@ export interface operations {
             };
         };
     };
+    export_page_pdf_api_v1_pages__page_id__export_pdf_get: {
+        parameters: {
+            query?: {
+                /** @description Also print every active subpage, each on a new sheet */
+                include_subpages?: boolean;
+            };
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page as a PDF file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_shared_pdf_api_v1_public_shares__token__export_pdf_get: {
+        parameters: {
+            query?: {
+                /** @description A shared subpage; omit for the shared page itself */
+                page_id?: number | null;
+                /** @description Also print every active subpage, each on a new sheet */
+                include_subpages?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The secret part of the share link */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page as a PDF file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     run_ai_action_api_v1_pages__page_id__ai_post: {
         parameters: {
             query?: never;
@@ -4610,7 +4828,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RewriteRequest"] | components["schemas"]["ChangeToneRequest"] | components["schemas"]["TranslateRequest"] | components["schemas"]["CustomRequest"] | components["schemas"]["FormatRequest"];
+                "application/json": components["schemas"]["RewriteRequest"] | components["schemas"]["SummarizeRequest"] | components["schemas"]["ChangeToneRequest"] | components["schemas"]["TranslateRequest"] | components["schemas"]["CustomRequest"] | components["schemas"]["FormatRequest"] | components["schemas"]["GeneratePageRequest"];
             };
         };
         responses: {

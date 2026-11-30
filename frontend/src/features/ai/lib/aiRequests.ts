@@ -31,7 +31,7 @@ export function requestLabel(request: AiRequest): string {
     case 'continue':
       return 'Continue writing';
     case 'custom':
-      return request.options.instruction;
+      return request.instruction;
     case 'format':
       return 'Format with AI';
     default:

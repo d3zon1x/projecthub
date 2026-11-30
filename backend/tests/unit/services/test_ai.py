@@ -192,8 +192,11 @@ async def test_a_failing_usage_log_does_not_break_the_answer() -> None:
 
 def test_validate_task_checks_length_and_empty_text() -> None:
     validate_task(AiTask(AiAction.CUSTOM, "", instruction="Write an intro", insert=True), max_input_chars=10)
+    validate_task(AiTask(AiAction.GENERATE_PAGE, "", instruction="A glossary"), max_input_chars=10)
 
     with pytest.raises(PayloadTooLargeError):
         validate_task(AiTask(AiAction.IMPROVE, "x" * 11), max_input_chars=10)
     with pytest.raises(ValidationError, match="Select some text"):
         validate_task(AiTask(AiAction.IMPROVE, "  \n"), max_input_chars=10)
+    with pytest.raises(ValidationError, match="Select some text"):
+        validate_task(AiTask(AiAction.SUMMARIZE, ""), max_input_chars=10)

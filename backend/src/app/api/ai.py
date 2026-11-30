@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.pages import PageServiceDep
 from app.core.dependencies import CurrentUser, SettingsDep
-from app.core.exceptions import DomainError, NotFoundError
+from app.core.exceptions import DomainError, ExternalServiceError
 from app.core.openapi import error_responses
 from app.core.rate_limit import RateLimiter
 from app.core.types import IdPath
@@ -31,7 +31,7 @@ router = APIRouter(tags=["ai"])
 def get_llm_client(request: Request) -> LLMClient:
     client: LLMClient | None = request.app.state.llm_client
     if client is None:
-        raise NotFoundError("The AI assistant is not enabled")
+        raise ExternalServiceError("AI is not configured on this server")
     return client
 
 

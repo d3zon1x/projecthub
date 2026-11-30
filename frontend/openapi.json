@@ -4143,6 +4143,218 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/export.pdf": {
+      "get": {
+        "tags": [
+          "pdf"
+        ],
+        "summary": "Export Page Pdf",
+        "operationId": "export_page_pdf_api_v1_pages__page_id__export_pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "include_subpages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also print every active subpage, each on a new sheet",
+              "default": false,
+              "title": "Include Subpages"
+            },
+            "description": "Also print every active subpage, each on a new sheet"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page as a PDF file",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/shares/{token}/export.pdf": {
+      "get": {
+        "tags": [
+          "pdf"
+        ],
+        "summary": "Export Shared Pdf",
+        "description": "The shared page (or one of its shared subpages) as a PDF; subpages only when the link includes them.",
+        "operationId": "export_shared_pdf_api_v1_public_shares__token__export_pdf_get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The secret part of the share link",
+              "title": "Token"
+            },
+            "description": "The secret part of the share link"
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A shared subpage; omit for the shared page itself",
+              "title": "Page Id"
+            },
+            "description": "A shared subpage; omit for the shared page itself"
+          },
+          {
+            "name": "include_subpages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also print every active subpage, each on a new sheet",
+              "default": false,
+              "title": "Include Subpages"
+            },
+            "description": "Also print every active subpage, each on a new sheet"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page as a PDF file",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/ai": {
       "post": {
         "tags": [
@@ -4179,6 +4391,9 @@
                     "$ref": "#/components/schemas/RewriteRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/SummarizeRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/ChangeToneRequest"
                   },
                   {
@@ -4189,6 +4404,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/FormatRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/GeneratePageRequest"
                   }
                 ],
                 "discriminator": {
@@ -4199,10 +4417,12 @@
                     "expand": "#/components/schemas/RewriteRequest",
                     "fix_grammar": "#/components/schemas/RewriteRequest",
                     "continue": "#/components/schemas/RewriteRequest",
+                    "summarize": "#/components/schemas/SummarizeRequest",
                     "change_tone": "#/components/schemas/ChangeToneRequest",
                     "translate": "#/components/schemas/TranslateRequest",
                     "custom": "#/components/schemas/CustomRequest",
-                    "format": "#/components/schemas/FormatRequest"
+                    "format": "#/components/schemas/FormatRequest",
+                    "generate_page": "#/components/schemas/GeneratePageRequest"
                   }
                 },
                 "title": "Payload"
@@ -4570,13 +4790,6 @@
       },
       "CustomOptions": {
         "properties": {
-          "instruction": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Instruction",
-            "description": "What to do with the text"
-          },
           "placement": {
             "type": "string",
             "enum": [
@@ -4590,9 +4803,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "instruction"
-        ],
         "title": "CustomOptions"
       },
       "CustomRequest": {
@@ -4608,6 +4818,13 @@
             "title": "Text",
             "description": "The selected Markdown"
           },
+          "instruction": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Instruction",
+            "description": "What the user asks for, in their words"
+          },
           "options": {
             "$ref": "#/components/schemas/CustomOptions"
           }
@@ -4617,7 +4834,7 @@
         "required": [
           "action",
           "text",
-          "options"
+          "instruction"
         ],
         "title": "CustomRequest"
       },
@@ -4744,6 +4961,37 @@
           "options"
         ],
         "title": "FormatRequest"
+      },
+      "GeneratePageRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "generate_page",
+            "title": "Action"
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Instruction",
+            "description": "What the user asks for, in their words"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The page the new one goes under, as context; may be empty",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "instruction"
+        ],
+        "title": "GeneratePageRequest",
+        "description": "Answers with the Markdown of a new page (a ``#`` title line, then the content); nothing is created."
       },
       "GoogleSignInResponse": {
         "properties": {
@@ -5837,6 +6085,29 @@
         ],
         "title": "SharedPageSummaryResponse",
         "description": "A page in the shared tree. The shared page itself has no parent, whatever its place in the project."
+      },
+      "SummarizeRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "summarize",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text",
+            "description": "The selected Markdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "text"
+        ],
+        "title": "SummarizeRequest",
+        "description": "Answers with a summary of the text, which a client adds next to it rather than in its place."
       },
       "TokenResponse": {
         "properties": {

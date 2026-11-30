@@ -99,7 +99,7 @@ def validate_task(task: AiTask, *, max_input_chars: int) -> None:
         raise PayloadTooLargeError(
             f"The text is too long for the AI assistant (more than {max_input_chars} characters)",
         )
-    writes_new_text = task.action is AiAction.CUSTOM and task.insert
+    writes_new_text = task.action is AiAction.GENERATE_PAGE or (task.action is AiAction.CUSTOM and task.insert)
     if not writes_new_text and not task.text.strip():
         raise ValidationError("Select some text first")
 

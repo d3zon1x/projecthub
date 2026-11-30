@@ -93,13 +93,15 @@ export function useEditorAssistant(editorRef: RefObject<EditorHandle | null>, pa
       writeAfter(insertAt.position, (context) => ({
         action: 'custom',
         text: context,
-        options: { instruction: text, placement: 'insert' },
+        instruction: text,
+        options: { placement: 'insert' },
       }));
     } else {
       replaceSelection((selected) => ({
         action: 'custom',
         text: selected,
-        options: { instruction: text, placement: 'replace' },
+        instruction: text,
+        options: { placement: 'replace' },
       }));
     }
   };

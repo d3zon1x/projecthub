@@ -378,7 +378,8 @@ describe('AI result', () => {
       {
         action: 'custom',
         text: 'Intro\n',
-        options: { instruction: 'Add a summary', placement: 'insert' },
+        instruction: 'Add a summary',
+        options: { placement: 'insert' },
       },
     ]);
     expect(view.state.doc.toString()).toBe('Intro\n\nA new paragraph.');
