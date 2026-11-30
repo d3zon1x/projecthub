@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 
-import { errorMessage } from '@/api/ApiError';
+import { errorMessage, type ApiError } from '@/api/ApiError';
 import type { Page } from '@/api/types';
 import { IconButton } from '@/components/IconButton';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
@@ -33,6 +33,7 @@ import { useCopyDraft } from '../hooks/useCopyDraft';
 import type { DraftBackupRecord } from '../lib/draftBackup';
 import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
 import { readEditMode, rememberEditMode, type ViewMode } from '../lib/viewMode';
+import { AccessLostDialog } from './AccessLostDialog';
 import { ConflictDialog } from './ConflictDialog';
 import { MarkdownEditor, type CursorPosition, type EditorHandle } from './MarkdownEditor';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -53,9 +54,11 @@ interface PageEditorProps {
   page: Page;
   /** A page that was just created opens for editing with its title selected. */
   isNew: boolean;
+  /** Set when loading the page or its project later answered 403/404. */
+  accessError?: ApiError | null;
 }
 
-export function PageEditor({ page, isNew }: PageEditorProps) {
+export function PageEditor({ page, isNew, accessError = null }: PageEditorProps) {
   const queryClient = useQueryClient();
   const { userId } = useCurrentUser();
   const { controller, state, backup } = useAutosave(page, userId);
@@ -118,6 +121,10 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
       }
     });
   }, [queryClient, controller, page.id]);
+
+  useEffect(() => {
+    if (accessError) controller.markLost(accessError);
+  }, [accessError, controller]);
 
   const changeMode = (next: ViewMode) => {
     setMode(next);
@@ -362,7 +369,15 @@ export function PageEditor({ page, isNew }: PageEditorProps) {
         />
       )}
 
-      <UnsavedChangesGuard controller={controller} enabled onCopy={() => void copyDraft()} />
+      <UnsavedChangesGuard
+        controller={controller}
+        enabled={state.status !== 'lost'}
+        onCopy={() => void copyDraft()}
+      />
+
+      {state.status === 'lost' && state.error && (
+        <AccessLostDialog error={state.error} onCopy={() => void copyDraft()} />
+      )}
 
       <ConflictDialog
         open={state.status === 'conflict'}

@@ -318,6 +318,43 @@ describe('AutosaveController', () => {
     expect(backup.clear).toHaveBeenCalled();
   });
 
+  it.each([403, 404])(
+    'stops autosaving after a %d and keeps the draft backed up',
+    async (status) => {
+      const { save, calls } = manualSave();
+      const backup = fakeBackup();
+      const controller = create(save, backup);
+
+      controller.edit(draft('mine'));
+      controller.flush();
+      calls[0]?.reject(new ApiError(status, 'User has no access to this project'));
+      await settle();
+
+      expect(controller.getState()).toMatchObject({ status: 'lost' });
+      expect(controller.getState().error?.status).toBe(status);
+
+      controller.edit(draft('mine, more'));
+      controller.retry();
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2);
+      expect(calls).toHaveLength(1);
+      expect(backup.write).toHaveBeenLastCalledWith(draft('mine, more'), 3);
+      await expect(controller.whenSaved()).rejects.toMatchObject({ status });
+    },
+  );
+
+  it('can be told that access was lost by another request', () => {
+    const { save, calls } = manualSave();
+    const controller = create(save);
+
+    controller.edit(draft('typing'));
+    controller.markLost(new ApiError(404, 'Page not found'));
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+
+    expect(calls).toHaveLength(0);
+    expect(controller.getState().status).toBe('lost');
+    expect(controller.isIdle()).toBe(false);
+  });
+
   it('notifies subscribers about state changes', () => {
     const { save } = manualSave();
     const controller = create(save);

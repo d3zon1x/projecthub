@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { Check, CircleAlert, CloudOff } from 'lucide-react';
+import { Ban, Check, CircleAlert, CloudOff } from 'lucide-react';
 
 import { Spinner } from '@/components/Spinner';
 
@@ -42,6 +42,17 @@ export function SaveStatus({ state, onRetry, onCopy }: SaveStatusProps) {
         <span className={clsx(base, 'text-danger')}>
           <CircleAlert aria-hidden className="size-3.5" />
           Conflict
+        </span>
+      );
+      break;
+    case 'lost':
+      content = (
+        <span className={clsx(base, 'text-danger')} title={state.error?.detail}>
+          <Ban aria-hidden className="size-3.5" />
+          No access –
+          <button type="button" onClick={onCopy} className={linkButton}>
+            Copy text
+          </button>
         </span>
       );
       break;

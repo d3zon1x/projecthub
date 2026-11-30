@@ -6,6 +6,8 @@ import { errorMessage, isApiError } from '@/api/ApiError';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { Skeleton } from '@/components/Skeleton';
+import { useProjectAccessError } from '@/features/projects/hooks/useProjectAccessError';
+import { accessErrorOf } from '@/lib/accessErrors';
 
 import { useActivePageId } from '../hooks/useActivePageId';
 import { usePage } from '../hooks/usePages';
@@ -41,11 +43,13 @@ function PageUnavailable() {
 
 function PageContent({ pageId }: { pageId: number }) {
   const page = usePage(pageId);
+  const projectAccessError = useProjectAccessError();
   const location = useLocation();
   const isNew = (location.state as { focusTitle?: boolean } | null)?.focusTitle === true;
 
   if (page.isPending) return <PageSkeleton />;
-  if (page.isError) {
+  // An open editor stays mounted when a later fetch fails, so unsaved text is never dropped.
+  if (!page.data) {
     if (isApiError(page.error) && page.error.status === 404) return <PageUnavailable />;
     return (
       <div className="px-10 py-10">
@@ -56,7 +60,11 @@ function PageContent({ pageId }: { pageId: number }) {
 
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <PageEditor page={page.data} isNew={isNew} />
+      <PageEditor
+        page={page.data}
+        isNew={isNew}
+        accessError={accessErrorOf(page.error) ?? projectAccessError}
+      />
     </Suspense>
   );
 }

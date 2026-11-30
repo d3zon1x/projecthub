@@ -190,7 +190,7 @@ describe('local draft backup', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Restore draft' }));
 
     const preview = screen.getByRole('region', { name: 'Preview' });
-    expect(within(preview).getByText('Draft text')).toBeInTheDocument();
+    expect(await within(preview).findByText('Draft text')).toBeInTheDocument();
 
     await user.keyboard('{Control>}s{/Control}');
     expect(

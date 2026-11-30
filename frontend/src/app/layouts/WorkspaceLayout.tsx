@@ -8,7 +8,8 @@ import { ErrorState } from '@/components/ErrorState';
 import { IconButton } from '@/components/IconButton';
 import { Skeleton } from '@/components/Skeleton';
 import { useProject } from '@/features/projects/hooks/useProjects';
-import { ProjectContext } from '@/features/projects/projectContext';
+import { ProjectAccessErrorContext, ProjectContext } from '@/features/projects/projectContext';
+import { accessErrorOf } from '@/lib/accessErrors';
 import { parseId } from '@/lib/ids';
 
 import { NotFoundPage } from '../routes/NotFoundPage';
@@ -57,7 +58,9 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       </div>
     );
   }
-  if (project.isError) {
+  // Once loaded, the workspace stays mounted even if the project later fails to load, so an open
+  // editor keeps its text and can explain the lost access itself.
+  if (!project.data) {
     if (isApiError(project.error) && project.error.status === 404) return <NotFoundPage />;
     return (
       <main className="px-8 py-10">
@@ -72,15 +75,17 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
 
   return (
     <ProjectContext value={project.data}>
-      <div className="flex h-full">
-        <div className="hidden lg:flex">
-          <Sidebar />
+      <ProjectAccessErrorContext value={accessErrorOf(project.error)}>
+        <div className="flex h-full">
+          <div className="hidden lg:flex">
+            <Sidebar />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <SidebarDrawer projectName={project.data.name} />
+            <Outlet />
+          </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <SidebarDrawer projectName={project.data.name} />
-          <Outlet />
-        </div>
-      </div>
+      </ProjectAccessErrorContext>
     </ProjectContext>
   );
 }

@@ -7,6 +7,7 @@ import { ApiError, isApiError } from '@/api/ApiError';
  * - When the timer fires the draft is sent with the revision it is based on.
  * - Only one request is in flight; changes made meanwhile are sent right after it finishes.
  * - A `409` stops autosaving until the user resolves the conflict (`overwrite()` or `reset()`).
+ * - A `403`/`404` means the page or project is gone for this user: saving stops for good (`lost`).
  * - Other failures wait for `retry()` or the next edit.
  * - Every unsaved draft is also written to a local backup, which is cleared once the server has it.
  */
@@ -16,7 +17,7 @@ export interface Draft {
   content: string;
 }
 
-export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error';
+export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error' | 'lost';
 
 export interface AutosaveState {
   status: SaveStatus;
@@ -26,7 +27,7 @@ export interface AutosaveState {
   savedAt: number;
   /** The server's revision after a `409`. */
   conflictRevision: number | null;
-  /** The last failure other than a conflict. */
+  /** The last failure other than a conflict (for `lost`, the 403 or 404). */
   error: ApiError | null;
 }
 
@@ -105,7 +106,7 @@ export class AutosaveController {
   edit(draft: Draft): void {
     this.current = draft;
     this.syncBackup();
-    if (this.state.status === 'conflict') return;
+    if (this.isStopped()) return;
     this.schedule();
     if (this.inFlight) return;
     if (sameDraft(draft, this.saved)) {
@@ -118,7 +119,7 @@ export class AutosaveController {
 
   /** Save now (Ctrl+S, leaving the page). */
   flush(): void {
-    if (this.state.status === 'conflict') return;
+    if (this.isStopped()) return;
     this.clearTimer();
     if (this.inFlight) this.queued = true;
     else this.start();
@@ -143,6 +144,13 @@ export class AutosaveController {
   restoreDraft(draft: Draft, baseRevision: number): void {
     this.update({ revision: baseRevision });
     this.edit(draft);
+  }
+
+  /** Another request found the page or project inaccessible: stop saving, keep the draft. */
+  markLost(error: ApiError): void {
+    this.clearTimer();
+    this.queued = false;
+    this.update({ status: 'lost', error });
   }
 
   /** Drop local changes for good: nothing more is sent and the backup is removed. */
@@ -172,7 +180,7 @@ export class AutosaveController {
         if (status === 'saved' && !this.inFlight) {
           unsubscribe();
           resolve();
-        } else if (status === 'conflict' || status === 'error') {
+        } else if (status === 'conflict' || status === 'error' || status === 'lost') {
           unsubscribe();
           reject(this.state.error ?? new ApiError(409, 'Resolve the conflict first.'));
         }
@@ -190,6 +198,11 @@ export class AutosaveController {
   /** Stop the pending debounce; a request already in flight still completes. */
   dispose(): void {
     this.clearTimer();
+  }
+
+  /** Conflicts wait for the user's decision; lost access never recovers. */
+  private isStopped(): boolean {
+    return this.state.status === 'conflict' || this.state.status === 'lost';
   }
 
   /** (Re)start the debounce; when it fires during a request, the save waits for that request. */
@@ -222,6 +235,10 @@ export class AutosaveController {
       },
       (error: unknown) => {
         this.inFlight = false;
+        if (isApiError(error) && (error.status === 403 || error.status === 404)) {
+          this.markLost(error);
+          return;
+        }
         if (isApiError(error) && error.status === 409 && error.currentRevision !== undefined) {
           this.clearTimer();
           this.queued = false;
