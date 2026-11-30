@@ -10,6 +10,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   build: {
+    // Fonts stay separate files instead of data: URLs, so the CSP can keep font-src to 'self'.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     // The editor chunk (CodeMirror and highlight.js grammars) is loaded only when a page opens.
     chunkSizeWarningLimit: 1000,
   },
