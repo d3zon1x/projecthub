@@ -1,17 +1,26 @@
 import { ApiError } from '@/api/ApiError';
 
-import { aiErrorMessage, requestLabel, separatorBefore } from './aiRequests';
+import { aiErrorMessage, requestLabel, splitPageDraft } from './aiRequests';
 
 describe('AI request helpers', () => {
-  it('starts new text on a paragraph of its own', () => {
-    expect(separatorBefore('')).toBe('');
-    expect(separatorBefore('Text')).toBe('\n\n');
-    expect(separatorBefore('Text\n')).toBe('\n');
-    expect(separatorBefore('Text\n\n')).toBe('');
+  it('takes the title of a generated page from its first heading', () => {
+    expect(splitPageDraft('# Glossary\n\n## Terms\n\n- API\n')).toEqual({
+      title: 'Glossary',
+      content: '## Terms\n\n- API',
+    });
+    expect(splitPageDraft('\n# Only a title #\n')).toEqual({ title: 'Only a title', content: '' });
+    expect(splitPageDraft('## Not a title\n\nText')).toEqual({
+      title: 'Untitled',
+      content: '## Not a title\n\nText',
+    });
+    expect(splitPageDraft(`# ${'x'.repeat(250)}`).title).toHaveLength(200);
   });
 
   it('names the request for the result panel', () => {
-    expect(requestLabel({ action: 'fix_grammar', text: 'x' })).toBe('Fix spelling and grammar');
+    expect(requestLabel({ action: 'fix_grammar', text: 'x' })).toBe('Fix grammar');
+    expect(requestLabel({ action: 'generate_page', instruction: 'A glossary', text: '' })).toBe(
+      'New subpage',
+    );
     expect(requestLabel({ action: 'translate', text: 'x', options: { language: 'German' } })).toBe(
       'Translate to German',
     );

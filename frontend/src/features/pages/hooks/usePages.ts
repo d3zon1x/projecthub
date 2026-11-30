@@ -64,6 +64,43 @@ export function useCreatePage(projectId: number) {
   });
 }
 
+interface DraftPageInput {
+  parentId: number;
+  title: string;
+  content: string;
+}
+
+/**
+ * Create a page with a title and text (a draft written by the AI): the normal page creation, then a
+ * first save of its text. If that save fails, the page exists without text, and the user is told so.
+ */
+export function useCreateDraftPage(projectId: number) {
+  const storePage = useStorePage();
+  return useMutation({
+    mutationFn: async ({ parentId, title, content }: DraftPageInput) => {
+      const created = await http.json<Page>(`/projects/${projectId}/pages`, {
+        method: 'POST',
+        body: { title, parent_id: parentId },
+      });
+      storePage(created);
+      if (!content) return created;
+      try {
+        return await http.json<Page>(`/pages/${created.id}`, {
+          method: 'PATCH',
+          body: { content_md: content, base_revision: created.revision },
+        });
+      } catch (error) {
+        toast.error(`The page was created, but its text was not saved: ${errorMessage(error)}`);
+        return created;
+      }
+    },
+    onSuccess: storePage,
+    onError: (error) => {
+      toast.error(errorMessage(error));
+    },
+  });
+}
+
 interface RenameInput {
   page: PageSummary;
   title: string;

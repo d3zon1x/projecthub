@@ -6,13 +6,6 @@ import { Button } from '@/components/Button';
 import { Modal } from '@/components/Modal';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
 
-export type FormatScope = 'selection' | 'page';
-
-const SCOPES: readonly SegmentOption<FormatScope>[] = [
-  { value: 'selection', label: 'Selection' },
-  { value: 'page', label: 'Whole page' },
-];
-
 const MODES: readonly SegmentOption<FormatOptions['mode']>[] = [
   { value: 'keep_wording', label: 'Keep wording' },
   { value: 'allow_edits', label: 'Allow edits' },
@@ -35,9 +28,8 @@ const ELEMENTS: readonly { value: FormatElement; label: string }[] = [
 
 interface FormatWithAiDialogProps {
   open: boolean;
-  hasSelection: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (scope: FormatScope, options: FormatOptions) => void;
+  onSubmit: (options: FormatOptions) => void;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -49,13 +41,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function FormatWithAiDialog({
-  open,
-  hasSelection,
-  onOpenChange,
-  onSubmit,
-}: FormatWithAiDialogProps) {
-  const [scope, setScope] = useState<FormatScope>(hasSelection ? 'selection' : 'page');
+/** Options for formatting the whole page with AI. */
+export function FormatWithAiDialog({ open, onOpenChange, onSubmit }: FormatWithAiDialogProps) {
   const [mode, setMode] = useState<FormatOptions['mode']>('keep_wording');
   const [elements, setElements] = useState<FormatElement[]>(['headings', 'lists', 'emphasis']);
   const [headingLevel, setHeadingLevel] = useState<'1' | '2' | '3'>('2');
@@ -71,7 +58,7 @@ export function FormatWithAiDialog({
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (elements.length === 0) return;
-    onSubmit(hasSelection ? scope : 'page', {
+    onSubmit({
       mode,
       elements,
       top_heading_level: Number(headingLevel),
@@ -82,15 +69,10 @@ export function FormatWithAiDialog({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title="Format with AI"
+      title="Format this page"
       description="The AI adds Markdown structure. You review the changes before they are applied."
     >
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        {hasSelection && (
-          <Field label="Format">
-            <SegmentedControl label="Format" value={scope} options={SCOPES} onChange={setScope} />
-          </Field>
-        )}
         <Field label="Wording">
           <SegmentedControl label="Wording" value={mode} options={MODES} onChange={setMode} />
         </Field>

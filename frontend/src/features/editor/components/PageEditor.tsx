@@ -15,6 +15,8 @@ import type { Page } from '@/api/types';
 import { IconButton } from '@/components/IconButton';
 import { SegmentedControl, type SegmentOption } from '@/components/SegmentedControl';
 import { toast } from '@/components/toastStore';
+import { AiButton } from '@/features/ai/components/AiButton';
+import { useAiChecking } from '@/features/ai/hooks/useAiEnabled';
 import { useEditorAssistant } from '@/features/ai/hooks/useEditorAssistant';
 import { UploadList } from '@/features/attachments/components/UploadList';
 import { useFileUploads, type UploadItem } from '@/features/attachments/hooks/useFileUploads';
@@ -74,7 +76,6 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     return differs ? stored : null;
   });
   const editorRef = useRef<EditorHandle>(null);
-  const assistant = useEditorAssistant(editorRef, page.id);
   const previewRef = useRef<HTMLDivElement>(null);
   const syncingPreview = useRef(false);
   const focusEditorAfterRender = useRef(false);
@@ -84,6 +85,15 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
   const [reloading, setReloading] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
+  const assistant = useEditorAssistant(editorRef, {
+    pageId: page.id,
+    projectId: page.project_id,
+    pageIsEmpty: content.trim() === '',
+    openPanel: () => {
+      openAiPanel();
+    },
+  });
+  const aiChecking = useAiChecking();
   const uploads = useFileUploads(page.id);
   const exportPage = useExportPage();
   const exportPdf = useExportPdf();
@@ -141,6 +151,12 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
   const changeMode = (next: ViewMode) => {
     setMode(next);
     if (next !== 'preview') rememberEditMode(next);
+  };
+
+  /** AI works on the editor's text and selection, so the editor is shown next to the panel. */
+  const openAiPanel = () => {
+    setDrawerTab('ai');
+    if (mode === 'preview') changeMode(readEditMode());
   };
 
   const startEditing = () => {
@@ -241,6 +257,11 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
     });
   };
 
+  const changeDrawerTab = (tab: DrawerTab | null) => {
+    if (drawerTab === 'ai' && tab === null) assistant.closePanel();
+    setDrawerTab(tab);
+  };
+
   const insertMarkdown = (markdown: string) => {
     setDrawerTab(null);
     focusEditorAfterRender.current = true;
@@ -277,7 +298,12 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
 
   return (
     <>
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border px-4">
+      <header
+        className={clsx(
+          'flex h-11 shrink-0 items-center gap-3 border-b border-border px-4',
+          drawerTab && 'lg:mr-sheet',
+        )}
+      >
         <div className="min-w-0 flex-1">
           <Breadcrumb projectId={page.project_id} pageId={page.id} title={title} />
         </div>
@@ -293,6 +319,12 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
           value={mode}
           options={VIEW_MODES}
           onChange={changeMode}
+        />
+        <AiButton
+          enabled={assistant.aiEnabled}
+          checking={aiChecking}
+          active={drawerTab === 'ai'}
+          onOpen={openAiPanel}
         />
         <div className="flex">
           <ExportMenu
@@ -325,7 +357,7 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      <div className={clsx('relative flex min-h-0 flex-1', drawerTab && 'lg:mr-sheet')}>
         <div className="absolute right-4 bottom-4 z-10 w-72 max-w-[calc(100%-32px)]">
           <UploadList items={uploads.items} onDismiss={uploads.dismiss} />
         </div>
@@ -371,15 +403,18 @@ export function PageEditor({ page, isNew, accessError = null }: PageEditorProps)
         )}
       </div>
 
-      <StatusBar state={state} content={previewContent} cursor={cursor} />
+      <div className={clsx('shrink-0', drawerTab && 'lg:mr-sheet')}>
+        <StatusBar state={state} content={previewContent} cursor={cursor} />
+      </div>
 
       <PageDrawer
         tab={drawerTab}
-        onTabChange={setDrawerTab}
+        onTabChange={changeDrawerTab}
         pageId={page.id}
         revision={state.revision}
         isSaved={state.status === 'saved'}
         onInsert={insertMarkdown}
+        aiPanel={assistant.aiEnabled ? assistant.panel : null}
       />
 
       {unsavedDraft && (

@@ -41,10 +41,12 @@ export type SharedPageSummary = Schemas['SharedPageSummaryResponse'];
 export type Features = Schemas['FeaturesResponse'];
 export type AiRequest =
   | Schemas['RewriteRequest']
+  | Schemas['SummarizeRequest']
   | Schemas['ChangeToneRequest']
   | Schemas['TranslateRequest']
   | Schemas['CustomRequest']
-  | Schemas['FormatRequest'];
+  | Schemas['FormatRequest']
+  | Schemas['GeneratePageRequest'];
 export type AiTone = Schemas['ToneOptions']['tone'];
 export type FormatOptions = Schemas['FormatOptions'];
 export type FormatElement = Schemas['FormatOptions']['elements'][number];

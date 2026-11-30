@@ -1,13 +1,14 @@
 import { errorMessage, isApiError } from '@/api/ApiError';
 import type { AiRequest, AiTone } from '@/api/types';
+import { PAGE_TITLE_MAX } from '@/features/pages/lib/limits';
 
 export type RewriteAction = 'improve' | 'shorten' | 'expand' | 'fix_grammar';
 
 export const REWRITE_LABELS: Record<RewriteAction, string> = {
-  improve: 'Improve writing',
+  improve: 'Improve',
   shorten: 'Make shorter',
   expand: 'Make longer',
-  fix_grammar: 'Fix spelling and grammar',
+  fix_grammar: 'Fix grammar',
 };
 
 export const TONES: readonly { value: AiTone; label: string }[] = [
@@ -18,8 +19,11 @@ export const TONES: readonly { value: AiTone; label: string }[] = [
 
 export const LANGUAGES = ['English', 'Ukrainian', 'German', 'French', 'Spanish', 'Polish'] as const;
 
-/** How much of the text before the cursor is sent as context for writing new text. */
+/** How much of the text before the cursor (or of the page, for a new subpage) is sent as context. */
 export const CONTEXT_CHARS = 4000;
+
+/** The server's limit for a custom instruction. */
+export const INSTRUCTION_MAX = 500;
 
 /** The heading of the result panel for a request. */
 export function requestLabel(request: AiRequest): string {
@@ -30,19 +34,33 @@ export function requestLabel(request: AiRequest): string {
       return `Translate to ${request.options.language}`;
     case 'continue':
       return 'Continue writing';
+    case 'summarize':
+      return 'Summary';
     case 'custom':
       return request.instruction;
     case 'format':
-      return 'Format with AI';
+      return 'Format this page';
+    case 'generate_page':
+      return 'New subpage';
     default:
       return REWRITE_LABELS[request.action];
   }
 }
 
-/** New text written after existing text starts on a paragraph of its own. */
-export function separatorBefore(textBefore: string): string {
-  if (textBefore === '' || textBefore.endsWith('\n\n')) return '';
-  return textBefore.endsWith('\n') ? '\n' : '\n\n';
+const TITLE_LINE = /^#[ \t]+(.+?)[ \t#]*$/;
+
+/**
+ * Split a generated page into its title (the first line, when it is a `#` heading) and its content.
+ * Without a usable title the page is called "Untitled", as a new page from the tree would be.
+ */
+export function splitPageDraft(markdown: string): { title: string; content: string } {
+  const text = markdown.trim();
+  const newline = text.indexOf('\n');
+  const firstLine = newline === -1 ? text : text.slice(0, newline);
+  const title = TITLE_LINE.exec(firstLine)?.[1]?.trim();
+  if (!title) return { title: 'Untitled', content: text };
+  const content = newline === -1 ? '' : text.slice(newline + 1).trim();
+  return { title: title.slice(0, PAGE_TITLE_MAX), content };
 }
 
 /** What to tell the user when a request failed; the rate limit says how long to wait. */

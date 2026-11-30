@@ -1,5 +1,4 @@
-import { Sparkles } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/Button';
 import { Spinner } from '@/components/Spinner';
@@ -12,10 +11,13 @@ interface AiResultPanelProps {
   run: Exclude<AiRun, { status: 'idle' }>;
   /** Set when the result could not be applied because the original text changed meanwhile. */
   notice: string | null;
-  onCancel: () => void;
+  /** Stop writing, or put the result away (Reject, Discard, Close). */
+  onDismiss: () => void;
   onAccept: () => void;
   onRetry: () => void;
   onCopy: () => void;
+  onCreatePage: () => void;
+  creatingPage: boolean;
 }
 
 function Diff({ original, result }: { original: string; result: string }) {
@@ -39,41 +41,35 @@ function Diff({ original, result }: { original: string; result: string }) {
 }
 
 /**
- * Shows the answer while it is written, then the changes against the original text. Nothing reaches
- * the page until Accept; Escape closes the panel like Reject.
+ * The answer while it is written, then the changes against the original text (or, for a new subpage,
+ * its Markdown). Nothing reaches the page until Accept or Create page.
  */
 export function AiResultPanel({
   run,
   notice,
-  onCancel,
+  onDismiss,
   onAccept,
   onRetry,
   onCopy,
+  onCreatePage,
+  creatingPage,
 }: AiResultPanelProps) {
   const body = useRef<HTMLDivElement>(null);
   const label = requestLabel(run.job.request);
   const writtenText = run.status === 'writing' ? run.text : '';
+  const newPage = run.job.placement === 'page';
 
   useEffect(() => {
     if (body.current) body.current.scrollTop = body.current.scrollHeight;
   }, [writtenText]);
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onCancel();
-    }
-  };
-
   return (
     <section
       aria-label="AI result"
-      onKeyDown={handleKeyDown}
-      className="flex max-h-[60vh] flex-col rounded-md border border-border-strong bg-raised shadow-float"
+      className="flex max-h-[50vh] flex-col rounded-md border border-border-strong bg-bg"
     >
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <Sparkles aria-hidden className="size-4 shrink-0 text-accent" />
-        <h2 className="min-w-0 flex-1 truncate font-medium text-text-strong">{label}</h2>
+        <h3 className="min-w-0 flex-1 truncate font-medium text-text-strong">{label}</h3>
         <span role="status" className="flex items-center gap-1.5 text-sm text-text-muted">
           {run.status === 'writing' && (
             <>
@@ -81,7 +77,7 @@ export function AiResultPanel({
               Writing…
             </>
           )}
-          {run.status === 'done' && 'Review the changes'}
+          {run.status === 'done' && (newPage ? 'Review the page' : 'Review the changes')}
           {run.status === 'failed' && 'Not finished'}
         </span>
       </header>
@@ -92,12 +88,15 @@ export function AiResultPanel({
             {run.text || <span className="text-text-faint">Waiting for the first words…</span>}
           </p>
         )}
-        {run.status === 'done' && (
-          <Diff
-            original={run.job.placement === 'replace' ? run.job.original : ''}
-            result={run.result}
-          />
-        )}
+        {run.status === 'done' &&
+          (newPage ? (
+            <pre className="font-mono text-sm whitespace-pre-wrap text-text">{run.result}</pre>
+          ) : (
+            <Diff
+              original={run.job.placement === 'replace' ? run.job.original : ''}
+              result={run.result}
+            />
+          ))}
         {run.status === 'failed' && (
           <p role="alert" className="text-base text-danger">
             {run.message}
@@ -110,25 +109,41 @@ export function AiResultPanel({
         )}
       </div>
 
-      <footer className="flex justify-end gap-2 border-t border-border px-3 py-2">
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
         {run.status === 'writing' && (
-          <Button size="sm" onClick={onCancel}>
+          <Button size="sm" onClick={onDismiss}>
             Cancel
           </Button>
         )}
-        {run.status === 'done' && notice && (
+        {run.status === 'done' && newPage && (
+          <>
+            <Button size="sm" variant="ghost" onClick={onDismiss}>
+              Discard
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              autoFocus
+              loading={creatingPage}
+              onClick={onCreatePage}
+            >
+              Create page
+            </Button>
+          </>
+        )}
+        {run.status === 'done' && !newPage && notice && (
           <>
             <Button size="sm" onClick={onCopy}>
               Copy result
             </Button>
-            <Button size="sm" variant="primary" autoFocus onClick={onCancel}>
+            <Button size="sm" variant="primary" autoFocus onClick={onDismiss}>
               Close
             </Button>
           </>
         )}
-        {run.status === 'done' && !notice && (
+        {run.status === 'done' && !newPage && !notice && (
           <>
-            <Button size="sm" variant="ghost" onClick={onCancel}>
+            <Button size="sm" variant="ghost" onClick={onDismiss}>
               Reject
             </Button>
             <Button size="sm" onClick={onRetry}>
@@ -141,7 +156,7 @@ export function AiResultPanel({
         )}
         {run.status === 'failed' && (
           <>
-            <Button size="sm" variant="ghost" onClick={onCancel}>
+            <Button size="sm" variant="ghost" onClick={onDismiss}>
               Close
             </Button>
             <Button size="sm" variant="primary" autoFocus onClick={onRetry}>

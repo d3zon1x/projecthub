@@ -6,6 +6,9 @@ import { routes } from '@/app/routes';
 import { jsonResponse, mockApi, route } from '@/test/http';
 import { renderApp } from '@/test/renderApp';
 
+/** The shared page is a lazy route, which can take seconds to load while the whole suite runs. */
+const LAZY_ROUTE = { timeout: 5000 };
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -40,7 +43,7 @@ describe('shared page PDF download', () => {
     );
     renderApp(routes, { path: '/s/abc' });
 
-    await user.click(await screen.findByRole('button', { name: 'Download PDF' }));
+    await user.click(await screen.findByRole('button', { name: 'Download PDF' }, LAZY_ROUTE));
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'This page and its subpages' }));
 

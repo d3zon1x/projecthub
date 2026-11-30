@@ -17,11 +17,20 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg';
   /** When false, Escape and outside clicks do not close the modal and there is no close button. */
   dismissible?: boolean;
+  /**
+   * When false, the page behind stays usable: no overlay, no focus trap, and clicks outside do not
+   * close it (Escape and the close button do). Used by the page drawer next to the editor.
+   */
+  modal?: boolean;
 }
 
 const dialogSizes = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl' };
 
 const FOCUSABLE = 'input:not([readonly]), textarea, select, button, [href], [tabindex="0"]';
+
+const preventDefault = (event: Event) => {
+  event.preventDefault();
+};
 
 export function Modal({
   open,
@@ -33,37 +42,36 @@ export function Modal({
   variant = 'dialog',
   size = 'md',
   dismissible = true,
+  modal = true,
 }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLElement>(null);
 
-  /** Start on the first field or footer button, not on the header's close button. */
+  /** Start on a field marked `data-autofocus`, else the first field or footer button, not on Close. */
   const focusBody = (event: Event) => {
     event.preventDefault();
     const target =
+      bodyRef.current?.querySelector<HTMLElement>('[data-autofocus]') ??
       bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE) ??
       footerRef.current?.querySelector<HTMLElement>(FOCUSABLE) ??
       contentRef.current;
     target?.focus();
   };
-  const preventDismiss = dismissible
-    ? undefined
-    : (event: Event) => {
-        event.preventDefault();
-      };
+  const preventEscape = dismissible ? undefined : preventDefault;
+  const preventOutside = dismissible && modal ? undefined : preventDefault;
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={onOpenChange} modal={modal}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
+        {modal && <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />}
         <Dialog.Content
           ref={contentRef}
           onOpenAutoFocus={focusBody}
           {...(description ? {} : { 'aria-describedby': undefined })}
-          onEscapeKeyDown={preventDismiss}
-          onPointerDownOutside={preventDismiss}
-          onInteractOutside={preventDismiss}
+          onEscapeKeyDown={preventEscape}
+          onPointerDownOutside={preventOutside}
+          onInteractOutside={preventOutside}
           className={clsx(
             'fixed z-50 flex flex-col border border-border-strong bg-raised shadow-float focus:outline-none',
             variant === 'dialog'

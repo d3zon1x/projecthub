@@ -13,7 +13,8 @@ export interface AiJob {
   range: TextRange;
   /** The text in `range` when the job started; the result is applied only if it is still the same. */
   original: string;
-  placement: 'replace' | 'after';
+  /** `page`: the result is a new subpage and the editor's text is not changed. */
+  placement: 'replace' | 'after' | 'page';
 }
 
 export type AiRun =

@@ -1,4 +1,4 @@
-import { Bold, Code, Italic, Link, Sparkles, type LucideIcon } from 'lucide-react';
+import { Bold, Code, Ellipsis, Italic, Link, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
 
 import { IconButton } from '@/components/IconButton';
@@ -52,8 +52,8 @@ export function SelectionToolbar({
       ))}
       <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
       <IconButton
-        icon={Sparkles}
-        label={aiEnabled ? 'AI and formatting' : 'More formatting'}
+        icon={Ellipsis}
+        label={aiEnabled ? 'More formatting and AI' : 'More formatting'}
         shortcut={`${modKeyLabel()} J`}
         size="sm"
         onClick={(event) => {

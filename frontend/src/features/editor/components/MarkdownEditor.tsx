@@ -13,12 +13,15 @@ import {
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react';
 
 import { editorTheme, markdownHighlighting } from '../lib/codemirrorTheme';
+import { contextMenuTarget } from '../lib/contextMenu';
 import {
+  insertBlock,
   insertLink,
   toggleBlockFormat,
   toggleCodeBlock,
   toggleWrap,
   type BlockFormat,
+  type InsertBlock,
   type TextEdit,
 } from '../lib/formatting';
 import { scrollRatio, scrollTopForRatio } from '../lib/scrollSync';
@@ -32,6 +35,9 @@ export interface TextRange {
   from: number;
   to: number;
 }
+
+/** The selected range and its text; `from === to` means only a cursor. */
+export type EditorSelection = TextRange & { text: string };
 
 /** A point on screen (viewport coordinates) to open a menu or toolbar at. */
 export interface ScreenPoint {
@@ -50,12 +56,14 @@ export interface EditorHandle {
   insertText: (text: string, at?: number) => number;
   /** Replace the first occurrence of `search`; returns whether it was found. */
   replaceText: (search: string, replacement: string) => boolean;
-  getSelection: () => TextRange & { text: string };
+  getSelection: () => EditorSelection;
   getText: (from: number, to: number) => string;
   getLength: () => number;
   /** Replace a range as one undo step of its own, and select the new text. */
   replaceRange: (from: number, to: number, text: string) => void;
   applyFormat: (command: FormatCommand) => void;
+  /** Insert a heading, table, divider or other block template at the cursor. */
+  insertBlock: (block: InsertBlock) => void;
   /** Remember a range that follows later edits (the text an AI result will replace); `null` forgets it. */
   trackRange: (range: TextRange | null) => void;
   /** The tracked range as it is now, after any edits made since. */
@@ -69,8 +77,10 @@ interface MarkdownEditorProps {
   onScroll?: (ratio: number) => void;
   /** Files pasted or dropped into the editor, with the document position they belong at. */
   onFiles?: (files: File[], position: number) => void;
-  /** Right-click on selected text (without Shift) or Ctrl/Cmd+J: open the selection menu here. */
-  onSelectionMenu?: (point: ScreenPoint) => void;
+  /** Right-click (without Shift) or Ctrl/Cmd+J: open the editor's menu here. */
+  onContextMenu?: (point: ScreenPoint) => void;
+  /** The selection or cursor moved, or the text changed. */
+  onSelectionChange?: (selection: EditorSelection) => void;
   /** Where to show the floating selection toolbar, or `null` to hide it. */
   onSelectionToolbar?: (point: ScreenPoint | null) => void;
   /** Enter on a line that contains only `/ai`; return `false` to let Enter insert a new line. */
@@ -143,7 +153,8 @@ export function MarkdownEditor({
   onCursorChange,
   onScroll,
   onFiles,
-  onSelectionMenu,
+  onContextMenu,
+  onSelectionChange,
   onSelectionToolbar,
   onAiLine,
   ref,
@@ -160,8 +171,12 @@ export function MarkdownEditor({
   const emitFiles = useEffectEvent((files: File[], position: number) => {
     onFiles?.(files, position);
   });
-  const emitSelectionMenu = useEffectEvent((point: ScreenPoint) => {
-    onSelectionMenu?.(point);
+  const emitContextMenu = useEffectEvent((point: ScreenPoint) => {
+    onContextMenu?.(point);
+  });
+  const emitSelection = useEffectEvent((state: EditorState) => {
+    const { from, to } = state.selection.main;
+    onSelectionChange?.({ from, to, text: state.sliceDoc(from, to) });
   });
   const emitSelectionToolbar = useEffectEvent((point: ScreenPoint | null) => {
     onSelectionToolbar?.(point);
@@ -217,7 +232,7 @@ export function MarkdownEditor({
               {
                 key: 'Mod-j',
                 run: (view) => {
-                  emitSelectionMenu(selectionPoint(view));
+                  emitContextMenu(selectionPoint(view));
                   return true;
                 },
               },
@@ -237,10 +252,17 @@ export function MarkdownEditor({
           keymap.of([...formattingKeymap, ...historyKeymap, ...defaultKeymap]),
           EditorView.domEventHandlers({
             contextmenu: (event, view) => {
-              // Shift+right-click and right-click without a selection keep the browser's own menu.
-              if (event.shiftKey || view.state.selection.main.empty) return false;
+              const target = contextMenuTarget({
+                shiftKey: event.shiftKey,
+                selection: view.state.selection.main,
+                clickPosition: view.posAtCoords({ x: event.clientX, y: event.clientY }),
+              });
+              if (target.kind === 'native') return false;
               event.preventDefault();
-              emitSelectionMenu({ x: event.clientX, y: event.clientY });
+              if (target.kind === 'cursor' && target.position !== view.state.selection.main.head) {
+                view.dispatch({ selection: { anchor: target.position } });
+              }
+              emitContextMenu({ x: event.clientX, y: event.clientY });
               return true;
             },
             mousedown: () => {
@@ -266,7 +288,10 @@ export function MarkdownEditor({
           }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) emitChange(update.state.doc.toString());
-            if (update.selectionSet || update.docChanged) reportCursor(update.state);
+            if (update.selectionSet || update.docChanged) {
+              reportCursor(update.state);
+              emitSelection(update.state);
+            }
             if (update.selectionSet || update.focusChanged) measureToolbar(update.view);
           }),
         ],
@@ -359,6 +384,12 @@ export function MarkdownEditor({
         const view = viewRef.current;
         if (!view) return;
         runFormat(view, command);
+        view.focus();
+      },
+      insertBlock: (block) => {
+        const view = viewRef.current;
+        if (!view) return;
+        applyEdit(view, (doc, _from, to) => insertBlock(doc, to, block));
         view.focus();
       },
       trackRange: (range) => {
