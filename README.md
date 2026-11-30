@@ -79,13 +79,21 @@ ProjectHub is a web app for keeping project knowledge in one place. Every projec
 - "Share" in the page header: create a link (this page or with subpages; never, 1, 7 or 30 days), copy it
   once, see and revoke active links. The link opens a read-only page at `/s/<token>` with the same
   sanitised Markdown rendering, a breadcrumb and the list of subpages, without sign-in or sidebar
-- Selection menu in the editor: right-click on selected text (Shift+right-click keeps the browser's menu),
-  `Ctrl/Cmd+J`, or the small toolbar under a selection. Formatting (bold, italic, code, link, headings,
-  lists, quote, code block) works without AI; with AI configured the menu adds the AI actions, and `/ai` +
-  Enter on an empty line asks for an instruction and writes at that spot
-- AI results stream into a panel with Cancel, then show the changes word by word with Accept, Reject and
-  Retry. Accept is one edit (one undo step) that goes through the normal autosave; if the original text was
-  edited while the AI was writing, the result is not applied
+- The editor's own right-click menu (Shift+right-click keeps the browser's; also `Ctrl/Cmd+J` and the
+  small toolbar under a selection). On selected text: Format (bold, italic, inline code, link, headings,
+  lists, quote, code block), AI (improve, shorten, expand, fix grammar, change tone, translate, custom
+  instruction), Cut, Copy and Paste. Without a selection: Write with AI, Insert block (heading, code block,
+  table, quote, divider) and Paste. Formatting and blocks are plain Markdown and work without AI
+- "AI" in the page header opens the AI tab of the page drawer (next to History and Attachments). The
+  drawer does not block the editor, so text can be selected while it is open. It has actions for the page
+  (summarize, format, check grammar, generate a subpage), actions for the selected text with a preview of
+  it, and an instruction box for the selection, the page, the cursor (`/ai` + Enter on an empty line, or
+  Write with AI) or a new subpage. Without AI configured the button stays, disabled, and says why
+- AI results stream into the panel with Cancel, then show the changes word by word with Accept, Reject and
+  Retry. Accept is one edit (one undo step) that goes through the normal autosave and revision check; edits
+  elsewhere in the page are followed, but if the original text itself was edited while the AI was writing,
+  the result is not applied. A generated subpage is shown as Markdown with Create page or Discard; creating
+  it uses the normal page creation and leaves the current page as it is
 - Dark, keyboard-friendly interface that works down to tablet width and respects "reduce motion"
 
 ## Tech stack
