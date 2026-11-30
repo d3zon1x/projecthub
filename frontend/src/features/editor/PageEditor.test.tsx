@@ -125,8 +125,9 @@ describe('PageEditor', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(screen.getByRole('textbox', { name: 'Page title' })).toHaveValue('Their plan');
+    // The preview renders a deferred copy of the text, so it may lag one render behind.
     expect(
-      within(screen.getByRole('region', { name: 'Preview' })).getByText('Their text'),
+      await within(screen.getByRole('region', { name: 'Preview' })).findByText('Their text'),
     ).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Markdown source' })).toHaveTextContent(
       'Their text',
