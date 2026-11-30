@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { authStorage } from '@/api/authStorage';
 import { http } from '@/api/client';
+import { isSessionTakenOver } from '@/api/session';
 import type { Page } from '@/api/types';
 import { useStorePage } from '@/features/pages/hooks/usePages';
 
@@ -32,6 +34,8 @@ export function useAutosave(page: Page, userId: number) {
 
   useEffect(() => {
     const warnBeforeClosing = (event: BeforeUnloadEvent) => {
+      // After another tab changed the account nothing can be saved here; the backup keeps the text.
+      if (isSessionTakenOver(authStorage.getToken())) return;
       if (controller.hasUnsavedChanges()) event.preventDefault();
     };
     window.addEventListener('beforeunload', warnBeforeClosing);

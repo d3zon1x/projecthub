@@ -1,3 +1,5 @@
+import { tokenUserId } from '@/lib/jwt';
+
 import { ApiError } from './ApiError';
 
 /**
@@ -54,4 +56,20 @@ export function resumeSession(): void {
 export function abandonSession(): void {
   pending?.reject(new ApiError(401, 'Your session has expired. Please sign in again.'));
   pending = null;
+}
+
+/**
+ * The user this tab signed in as. localStorage is shared by all tabs, so another tab can replace
+ * the token with another user's (or remove it); this tab must then stop sending requests.
+ */
+let tabUserId: number | null = null;
+
+export function setTabUser(userId: number | null): void {
+  tabUserId = userId;
+}
+
+/** Whether `token` (the stored one) no longer belongs to the user this tab works for. */
+export function isSessionTakenOver(token: string | null): boolean {
+  if (tabUserId === null) return false;
+  return token === null || tokenUserId(token) !== tabUserId;
 }

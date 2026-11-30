@@ -1,6 +1,6 @@
 import { tokenExpiresAt } from '@/lib/jwt';
 
-const STORAGE_KEY = 'projecthub.auth';
+export const AUTH_STORAGE_KEY = 'projecthub.auth';
 
 export interface StoredSession {
   token: string;
@@ -15,7 +15,7 @@ function isStoredSession(value: unknown): value is StoredSession {
 }
 
 function read(): StoredSession | null {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = localStorage.getItem(AUTH_STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -42,10 +42,10 @@ export const authStorage = {
   },
 
   save(session: StoredSession): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
   },
 
   clear(): void {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
   },
 };

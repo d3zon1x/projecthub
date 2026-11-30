@@ -2,7 +2,7 @@ import { filenameFromContentDisposition } from '@/lib/contentDisposition';
 
 import { ApiError, detailText } from './ApiError';
 import { authStorage } from './authStorage';
-import { waitForSignIn } from './session';
+import { isSessionTakenOver, waitForSignIn } from './session';
 
 export const API_PREFIX = '/api/v1';
 
@@ -60,6 +60,15 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 const UNREACHABLE = 'Cannot reach the server. Check your connection and try again.';
+const SESSION_TAKEN_OVER = 'The session changed in another tab. Reload the page to continue.';
+
+/** The token for the next request; refuses to hand out a token that belongs to another user. */
+function currentToken(authenticated: boolean): string | null {
+  if (!authenticated) return null;
+  const token = authStorage.getToken();
+  if (isSessionTakenOver(token)) throw new ApiError(401, SESSION_TAKEN_OVER);
+  return token;
+}
 
 /**
  * Send a request and return the successful response.
@@ -71,7 +80,7 @@ export async function send(path: string, options: RequestOptions = {}): Promise<
   const authenticated = options.auth ?? true;
 
   for (;;) {
-    const token = authenticated ? authStorage.getToken() : null;
+    const token = currentToken(authenticated);
     let response: Response;
     try {
       response = await fetch(apiUrl(path, options.query), buildInit(options, token));
@@ -139,7 +148,7 @@ export async function upload<T>(
   options: UploadOptions = {},
 ): Promise<T> {
   for (;;) {
-    const token = authStorage.getToken();
+    const token = currentToken(true);
     const result = await sendWithProgress(apiUrl(path), body, token, options);
     if (result.status === 401) {
       if (authStorage.getToken() === token) await waitForSignIn();
