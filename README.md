@@ -445,7 +445,7 @@ make install     # create .venv and install dependencies
 make dev         # start PostgreSQL, LocalStack and Mailpit in Docker
 make migrate     # apply migrations
 make seed        # optional: demo users "demo" and "alex" (demo@example.com, alex@example.com, verified;
-                 # password "demo-password") with a shared project
+                 # password "demo-password") and the "Demo samples" project (see docs/demo.md)
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
@@ -488,6 +488,13 @@ The web app is served at `http://localhost:8080` (non-root nginx serves the buil
 `FRONTEND_BASE_URL`: `http://localhost:5173` when the API runs on the host, `http://localhost:8080` in Docker
 Compose. In production set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY`
 (`starttls` or `ssl`) and `EMAIL_FROM` for your mail provider.
+
+### Demo data
+
+`make seed` adds the users `demo` and `alex` and a **Demo samples** project with a sample page for every
+feature: Markdown syntax, a 60 000-character page, a conflict, attachments, an import tree, the trash and
+AI inputs. Running it again changes nothing. The pages and a step-by-step demo are in
+[docs/demo.md](docs/demo.md).
 
 ### Logs and monitoring
 
