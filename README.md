@@ -489,6 +489,14 @@ The web app is served at `http://localhost:8080` (non-root nginx serves the buil
 Compose. In production set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY`
 (`starttls` or `ssl`) and `EMAIL_FROM` for your mail provider.
 
+### Logs and monitoring
+
+Every request is logged as one line with a `request_id` (also returned in the `X-Request-ID` header), its
+path without the query string, status, duration, user and database totals. With `LOG_SQL=true` every SQL
+statement it ran is logged with the same `request_id`, placeholders only. Docker Compose writes JSON with
+SQL logging on; on the host the default is readable text. `GET /api/v1/health` pings the database. Fields,
+settings, what is never logged, and the demo commands are in [docs/monitoring.md](docs/monitoring.md).
+
 ## Development
 
 ```bash
@@ -519,8 +527,8 @@ All business endpoints live under `/api/v1` and require `Authorization: Bearer <
 
 | Method | Path | Description | Access |
 | --- | --- | --- | --- |
-| `GET` | `/health` | Liveness check | public |
-| `GET` | `/ready` | Readiness check (database) | public |
+| `GET` | `/health` | Liveness check (used by the container health check) | public |
+| `GET` | `/api/v1/health` | App status and a database ping with its latency; `503` with `database: down` | public |
 | `POST` | `/api/v1/auth/register` | Register a user (`login`, `email`, `password`, `repeat_password`, optional `invitation_token`) and email a verification link | public |
 | `POST` | `/api/v1/auth/login` | Sign in with the login or the email; returns the token and the login | public |
 | `GET` | `/api/v1/auth/me` | The signed-in account: login, email, whether it is verified, whether it has a password | authenticated |
