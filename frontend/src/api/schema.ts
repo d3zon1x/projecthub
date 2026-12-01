@@ -21,15 +21,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ready": {
+    "/api/v1/health": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Ready */
-        get: operations["ready_ready_get"];
+        /**
+         * App Status
+         * @description The app is up; 503 with ``database: down`` when the database cannot be reached.
+         */
+        get: operations["app_status_api_v1_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1433,19 +1436,6 @@ export interface components {
              */
             description: string;
         };
-        /** ReadinessResponse */
-        ReadinessResponse: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "unavailable";
-            /**
-             * Database
-             * @enum {string}
-             */
-            database: "ok" | "unavailable";
-        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Login */
@@ -1573,6 +1563,24 @@ export interface components {
             title: string;
             /** Position */
             position: number;
+        };
+        /** StatusResponse */
+        StatusResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "unavailable";
+            /**
+             * Database
+             * @enum {string}
+             */
+            database: "ok" | "down";
+            /**
+             * Database Latency Ms
+             * @description Round trip of a ping; null when the database is down
+             */
+            database_latency_ms: number | null;
         };
         /**
          * SummarizeRequest
@@ -1733,7 +1741,7 @@ export interface operations {
             };
         };
     };
-    ready_ready_get: {
+    app_status_api_v1_health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1748,7 +1756,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadinessResponse"];
+                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -1757,7 +1765,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadinessResponse"];
+                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
         };

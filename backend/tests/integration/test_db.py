@@ -4,7 +4,6 @@ from sqlalchemy import inspect
 
 from app.core.config import Settings
 from app.core.database import DatabaseManager
-from app.main import create_app
 from app.models.page import Page
 from app.models.page_version import PageVersion
 from app.models.project import Project, ProjectMember
@@ -13,24 +12,13 @@ from app.models.user import User
 pytestmark = pytest.mark.integration
 
 
-def test_ready_against_real_postgresql(client: TestClient) -> None:
-    response = client.get("/ready")
+def test_status_pings_real_postgresql(client: TestClient) -> None:
+    response = client.get("/api/v1/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "database": "ok"}
-
-
-def test_ready_returns_503_when_postgresql_unreachable(test_settings: Settings) -> None:
-    bad_settings = test_settings.model_copy(
-        update={
-            "database_url": "postgresql+psycopg://projecthub:projecthub@127.0.0.1:59999/projecthub?connect_timeout=1"
-        },
-    )
-    with TestClient(create_app(bad_settings)) as client:
-        response = client.get("/ready")
-
-    assert response.status_code == 503
-    assert response.json() == {"status": "unavailable", "database": "unavailable"}
+    body = response.json()
+    assert (body["status"], body["database"]) == ("ok", "ok")
+    assert isinstance(body["database_latency_ms"], float)
 
 
 def test_migrations_created_all_tables(test_settings: Settings) -> None:

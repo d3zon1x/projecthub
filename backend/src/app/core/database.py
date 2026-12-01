@@ -15,6 +15,9 @@ from app.core.logging import current_request, log_fields
 logger = logging.getLogger(__name__)
 sql_logger = logging.getLogger("app.sql")
 
+CONNECT_TIMEOUT_SECONDS = 5
+"""A database that cannot be reached fails fast instead of hanging requests and health checks."""
+
 _QUERY_STARTED = "query_started"
 
 
@@ -34,7 +37,10 @@ class DatabaseManager:
             pool_pre_ping=True,
             # Error messages (and so logged tracebacks) must not carry bound values: emails, password hashes.
             hide_parameters=True,
-            connect_args={"options": f"-c statement_timeout={settings.database_statement_timeout_ms}"},
+            connect_args={
+                "options": f"-c statement_timeout={settings.database_statement_timeout_ms}",
+                "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+            },
         )
         track_queries(engine, log_statements=settings.log_sql)
         session_factory = sessionmaker(
@@ -45,13 +51,16 @@ class DatabaseManager:
         )
         return cls(engine=engine, session_factory=session_factory)
 
-    def check_connection(self) -> bool:
+    def ping(self) -> float | None:
+        """Round trip of ``SELECT 1`` in milliseconds, or ``None`` when the database cannot be reached."""
+        started = time.perf_counter()
         try:
             with self.engine.connect() as connection:
-                return connection.execute(text("SELECT 1")).scalar() == 1
+                connection.execute(text("SELECT 1"))
         except SQLAlchemyError:
-            logger.warning("Database connectivity check failed", exc_info=True)
-            return False
+            logger.warning("Database ping failed", exc_info=True)
+            return None
+        return round((time.perf_counter() - started) * 1000, 1)
 
     def close(self) -> None:
         self.engine.dispose()

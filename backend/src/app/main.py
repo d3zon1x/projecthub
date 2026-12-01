@@ -14,6 +14,7 @@ from app.api.auth import router as auth_router
 from app.api.features import router as features_router
 from app.api.google import router as google_router
 from app.api.health import router as health_router
+from app.api.health import status_router as health_status_router
 from app.api.invitations import router as invitations_router
 from app.api.markdown import router as markdown_router
 from app.api.page_versions import router as page_versions_router
@@ -117,6 +118,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
 
 def _build_api_router() -> APIRouter:
     api_router = APIRouter(prefix=API_V1_PREFIX)
+    api_router.include_router(health_status_router)
     api_router.include_router(auth_router)
     api_router.include_router(google_router)
     api_router.include_router(features_router)

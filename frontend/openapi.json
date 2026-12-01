@@ -26,20 +26,21 @@
         }
       }
     },
-    "/ready": {
+    "/api/v1/health": {
       "get": {
         "tags": [
           "health"
         ],
-        "summary": "Ready",
-        "operationId": "ready_ready_get",
+        "summary": "App Status",
+        "description": "The app is up; 503 with ``database: down`` when the database cannot be reached.",
+        "operationId": "app_status_api_v1_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadinessResponse"
+                  "$ref": "#/components/schemas/StatusResponse"
                 }
               }
             }
@@ -49,7 +50,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadinessResponse"
+                  "$ref": "#/components/schemas/StatusResponse"
                 }
               }
             }
@@ -5761,32 +5762,6 @@
         ],
         "title": "ProjectUpsertRequest"
       },
-      "ReadinessResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ready",
-              "unavailable"
-            ],
-            "title": "Status"
-          },
-          "database": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "unavailable"
-            ],
-            "title": "Database"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status",
-          "database"
-        ],
-        "title": "ReadinessResponse"
-      },
       "RegisterRequest": {
         "properties": {
           "login": {
@@ -6085,6 +6060,45 @@
         ],
         "title": "SharedPageSummaryResponse",
         "description": "A page in the shared tree. The shared page itself has no parent, whatever its place in the project."
+      },
+      "StatusResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "down"
+            ],
+            "title": "Database"
+          },
+          "database_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Latency Ms",
+            "description": "Round trip of a ping; null when the database is down"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "database_latency_ms"
+        ],
+        "title": "StatusResponse"
       },
       "SummarizeRequest": {
         "properties": {

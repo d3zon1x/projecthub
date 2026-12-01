@@ -89,7 +89,7 @@ def test_every_api_operation_documents_its_error_responses(settings: Settings) -
     schema = create_app(settings).openapi()
 
     for path, operations in schema["paths"].items():
-        public = {"/api/v1/features", "/api/v1/invitations/{token}"}  # need no sign-in by design
+        public = {"/api/v1/features", "/api/v1/health", "/api/v1/invitations/{token}"}  # need no sign-in by design
         if not path.startswith("/api/v1/") or path.startswith("/api/v1/auth/") or path in public:
             continue
         for method, operation in operations.items():
