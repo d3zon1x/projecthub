@@ -5,6 +5,7 @@ import {
   FilePlus,
   Languages,
   LayoutList,
+  ListEnd,
   MessageSquareText,
   PenLine,
   Send,
@@ -27,7 +28,7 @@ import { INSTRUCTION_MAX, LANGUAGES, TONES, type RewriteAction } from '../lib/ai
 /** What the instruction box applies to: the selection (or the page), the cursor, or a new subpage. */
 export type InstructionTarget = 'auto' | 'cursor' | 'subpage';
 
-export type PageAction = 'summarize' | 'format' | 'fix_grammar' | 'subpage';
+export type PageAction = 'continue' | 'summarize' | 'format' | 'fix_grammar' | 'subpage';
 
 const SELECTION_PREVIEW_CHARS = 140;
 
@@ -183,6 +184,15 @@ export function AiPanel({
           This page
         </h3>
         <div className="grid grid-cols-2 gap-1.5">
+          <ActionButton
+            icon={ListEnd}
+            disabled={pageDisabled}
+            onClick={() => {
+              onPageAction('continue');
+            }}
+          >
+            Continue writing
+          </ActionButton>
           <ActionButton
             icon={TextQuote}
             disabled={pageDisabled}

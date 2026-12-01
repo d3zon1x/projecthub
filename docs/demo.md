@@ -66,10 +66,9 @@ as `demo` with `demo-password`. Open **Demo samples**.
    AI button in the page header: format or summarize the raw notes, fix the spelling, or translate the
    paragraph. Without a provider, the button stays disabled and its tooltip says why.
 
-   To show the AI continuing a text, open **Text to continue** and click the empty line at the end of the
-   page. Type `/ai` and press Enter, or right-click and choose **Write with AI…**. Leave the instruction empty
-   and press Enter: the AI writes the third habit from the text above the cursor. **Accept** inserts it as
-   one undo step.
+   To show the AI continuing a text, open **Text to continue**, click the empty line at the end of the page,
+   then right-click and choose **Continue writing** (or use **Continue writing** in the AI panel). The AI
+   writes the third habit from the text above the cursor. **Accept** inserts it as one undo step.
 10. **Sharing with a participant.** Sign in as `alex` in a private window. **Demo samples** is listed with
     the participant role, and every page above can be opened and edited.
 

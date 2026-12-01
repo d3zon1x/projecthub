@@ -98,6 +98,21 @@ export function useEditorAssistant(
     });
   };
 
+  /** Continue after the cursor, or after the whole page when nothing comes before the cursor. */
+  const continueWriting = () => {
+    const current = editor();
+    if (!current) return;
+    if (current.getLength() === 0) {
+      askForInstruction('cursor');
+      return;
+    }
+    const { to } = current.getSelection();
+    writeAt(to > 0 ? to : current.getLength(), (context) => ({
+      action: 'continue',
+      text: context,
+    }));
+  };
+
   const askForInstruction = (next: InstructionTarget) => {
     setTarget(next);
     setFocusInstruction(true);
@@ -108,6 +123,9 @@ export function useEditorAssistant(
     const current = editor();
     if (!current) return;
     switch (action) {
+      case 'continue':
+        continueWriting();
+        return;
       case 'summarize': {
         const text = current.getText(0, current.getLength());
         startJob({
@@ -264,6 +282,7 @@ export function useEditorAssistant(
       focusMovedToPanel.current = true;
       askForInstruction('cursor');
     },
+    continueWriting,
   };
 
   const openMenu = (point: ScreenPoint) => {

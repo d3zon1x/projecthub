@@ -180,6 +180,41 @@ describe('AI panel', () => {
     }
   });
 
+  it('continues the text before the cursor, or the whole page when the cursor is at its start', async () => {
+    const user = userEvent.setup();
+    const requests: AiRequest[] = [];
+    mockApi(
+      ...pageRoutes(TEXT, true),
+      aiRoute(requests, () => sse(['done', { text: 'x' }])),
+    );
+    renderPage();
+    const view = await openEditor(user);
+    const drawer = await openPanel(user);
+
+    placeCursor(view, 'The quick'.length);
+    await user.click(within(drawer).getByRole('button', { name: 'Continue writing' }));
+    await within(await result()).findByRole('button', { name: 'Accept' });
+    placeCursor(view, 0);
+    await user.click(within(drawer).getByRole('button', { name: 'Continue writing' }));
+
+    await waitFor(() => {
+      expect(requests).toEqual([
+        { action: 'continue', text: 'The quick' },
+        { action: 'continue', text: TEXT },
+      ]);
+    });
+  });
+
+  it('offers nothing to continue on an empty page', async () => {
+    const user = userEvent.setup();
+    mockApi(...pageRoutes('', true));
+    renderPage();
+    await openEditor(user);
+    const drawer = await openPanel(user);
+
+    expect(within(drawer).getByRole('button', { name: 'Continue writing' })).toBeDisabled();
+  });
+
   it('applies an instruction to the selection; Enter sends and Shift+Enter adds a line', async () => {
     const user = userEvent.setup();
     const requests: AiRequest[] = [];
@@ -702,7 +737,7 @@ describe('context menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Write with AI…', 'Insert block', 'Cut', 'Copy', 'Paste']);
+    ).toEqual(['Write with AI…', 'Continue writing', 'Insert block', 'Cut', 'Copy', 'Paste']);
     expect(within(menu).getByRole('menuitem', { name: 'Cut' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -714,7 +749,7 @@ describe('context menu', () => {
 
     // Submenus are driven by the keyboard: without layout, jsdom cannot keep a submenu open while
     // the pointer moves from its trigger to an item.
-    await user.keyboard('{Home}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{Home}{ArrowDown}{ArrowDown}{ArrowRight}');
     await waitFor(() => {
       expect(screen.getByRole('menuitem', { name: 'Heading' })).toHaveFocus();
     });
@@ -823,6 +858,25 @@ describe('context menu', () => {
       expect(within(drawer).getByLabelText('Instruction')).toHaveFocus();
     });
     await user.click(within(drawer).getByRole('button', { name: 'Continue' }));
+    await user.click(await within(await result()).findByRole('button', { name: 'Accept' }));
+
+    expect(requests).toEqual([{ action: 'continue', text: TEXT }]);
+    expect(view.state.doc.toString()).toBe(`${TEXT}\n\nThen it rests.`);
+  });
+
+  it('continues the text from the cursor in one click', async () => {
+    const user = userEvent.setup();
+    const requests: AiRequest[] = [];
+    mockApi(
+      ...pageRoutes(TEXT, true),
+      aiRoute(requests, () => sse(['done', { text: 'Then it rests.' }])),
+    );
+    renderPage();
+    const view = await openEditor(user);
+    placeCursor(view, TEXT.length);
+
+    rightClick(view);
+    await user.click(await screen.findByRole('menuitem', { name: 'Continue writing' }));
     await user.click(await within(await result()).findByRole('button', { name: 'Accept' }));
 
     expect(requests).toEqual([{ action: 'continue', text: TEXT }]);

@@ -14,6 +14,7 @@ import {
   Languages,
   Link,
   List,
+  ListEnd,
   ListOrdered,
   MessageSquareText,
   Minus,
@@ -105,6 +106,8 @@ export interface EditorMenuActions {
   customInstruction: () => void;
   /** Open the AI panel to write at the cursor. */
   writeAtCursor: () => void;
+  /** Continue the text before the cursor, with no instruction. */
+  continueWriting: () => void;
 }
 
 interface EditorContextMenuProps {
@@ -228,9 +231,14 @@ export function EditorContextMenu({
           ) : (
             <>
               {aiEnabled && (
-                <MenuItem icon={SquarePen} onSelect={actions.writeAtCursor}>
-                  Write with AI…
-                </MenuItem>
+                <>
+                  <MenuItem icon={SquarePen} onSelect={actions.writeAtCursor}>
+                    Write with AI…
+                  </MenuItem>
+                  <MenuItem icon={ListEnd} onSelect={actions.continueWriting}>
+                    Continue writing
+                  </MenuItem>
+                </>
               )}
               <MenuSub>
                 <MenuSubTrigger icon={Plus}>Insert block</MenuSubTrigger>
