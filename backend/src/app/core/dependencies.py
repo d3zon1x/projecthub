@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.database import DatabaseManager
 from app.core.exceptions import AuthenticationError
+from app.core.logging import set_current_user
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -55,6 +56,7 @@ def get_current_user(
     changed_at = user.password_changed_at
     if changed_at is not None and claims.issued_at < int(changed_at.timestamp()):
         raise AuthenticationError("Your password was changed. Sign in again.")
+    set_current_user(user.id)
     return user
 
 

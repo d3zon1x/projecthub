@@ -36,7 +36,9 @@ from app.core.exceptions import (
     UnsupportedMediaTypeError,
     ValidationError,
 )
+from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
+from app.core.request_logging import RequestLoggingMiddleware
 from app.email.base import EmailSender
 from app.email.memory import InMemoryEmailSender
 from app.email.smtp import SmtpEmailSender
@@ -140,6 +142,7 @@ def create_app(
     """Build the app. ``llm_client`` and ``oauth_provider`` replace the real external services (tests);
     without them, AI needs ``LLM_API_KEY`` and Google sign-in needs ``GOOGLE_CLIENT_ID``."""
     resolved_settings = settings or get_settings()
+    configure_logging(level=resolved_settings.log_level, log_format=resolved_settings.log_format)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -193,6 +196,8 @@ def create_app(
         allow_headers=["*"],
     )
     app.middleware("http")(_keep_public_responses_out_of_search)
+    # Added last, so it is the outermost: it times everything and every response gets X-Request-ID.
+    app.add_middleware(RequestLoggingMiddleware)
     _register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(_build_api_router())

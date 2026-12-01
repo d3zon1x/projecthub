@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 EXAMPLE_JWT_SECRETS = frozenset(
@@ -92,6 +92,10 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=list, description="Browser origins allowed to call the API")
 
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(default="INFO")
+    log_format: Literal["json", "text"] = Field(default="text", description="json for containers, text for a terminal")
+    log_sql: bool = Field(default=False, description="Log every SQL statement (placeholders only, never values)")
+
     @field_validator(
         "llm_api_key",
         "llm_model",
@@ -106,6 +110,14 @@ class Settings(BaseSettings):
     def empty_means_unset(cls, value: object) -> object:
         """``LLM_API_KEY=`` in an env file means "no key", not an empty key."""
         return None if value == "" else value
+
+    @field_validator("log_level", "log_format", mode="before")
+    @classmethod
+    def normalise_case(cls, value: object, info: ValidationInfo) -> object:
+        """``LOG_LEVEL=info`` and ``LOG_FORMAT=JSON`` mean the same as the canonical spelling."""
+        if not isinstance(value, str):
+            return value
+        return value.upper() if info.field_name == "log_level" else value.lower()
 
     @model_validator(mode="after")
     def require_model_with_api_key(self) -> Self:
