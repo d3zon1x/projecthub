@@ -129,6 +129,7 @@ def test_demo_samples_are_owned_by_demo_and_shared_with_alex(client: TestClient,
         ("Raw notes: release checklist", "AI inputs"),
         ("Spelling mistakes", "AI inputs"),
         ("Text to translate", "AI inputs"),
+        ("Text to continue", "AI inputs"),
     ]
 
 

@@ -22,7 +22,7 @@ same LocalStack bucket the Docker Compose API uses.
 | Conflict sample | Short text for a save conflict between two tabs. `alex` edited it once, so its history has an earlier version by `demo` |
 | Attachments | Three real attachments, uploaded through the attachment service: `diagram.png`, `project-brief.pdf` and `meeting-notes.txt` |
 | Import tree | Parent of three nested pages: User guide › Installing › System requirements. Each starts with a `# ` heading that matches its title |
-| AI inputs | Three pages of raw notes, a paragraph with spelling mistakes and a paragraph to translate. They are plain text |
+| AI inputs | Three pages of raw notes, a paragraph with spelling mistakes, a paragraph to translate, and **Text to continue**: an article that promises three habits and stops after two, so the AI can write the third |
 | Trash sample | Created and moved to the trash, so the trash is not empty |
 
 The other projects the seed creates are **Team handbook** (owned by `demo`, shared with `alex`) and
@@ -63,8 +63,13 @@ as `demo` with `demo-password`. Open **Demo samples**.
    downloaded file. The new page has the same title, taken from the file's first heading, and the same text.
    **Export › PDF with subpages** on **Import tree** prints all four pages in one PDF.
 9. **AI inputs.** When the server has an AI provider configured, open a page under **AI inputs** and use the
-   AI button in the page header: format or summarize the raw notes, fix the spelling, or translate the last
-   page. Without a provider, the button stays disabled and its tooltip says why.
+   AI button in the page header: format or summarize the raw notes, fix the spelling, or translate the
+   paragraph. Without a provider, the button stays disabled and its tooltip says why.
+
+   To show the AI continuing a text, open **Text to continue** and click the empty line at the end of the
+   page. Type `/ai` and press Enter, or right-click and choose **Write with AI…**. Leave the instruction empty
+   and press Enter: the AI writes the third habit from the text above the cursor. **Accept** inserts it as
+   one undo step.
 10. **Sharing with a participant.** Sign in as `alex` in a private window. **Demo samples** is listed with
     the participant role, and every page above can be opened and edited.
 

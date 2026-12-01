@@ -215,8 +215,8 @@ AI_INPUTS = DemoPage(
     title="AI inputs",
     content_md="""# AI inputs
 
-Sample text for the AI actions. The pages below are plain text on purpose: raw notes to format or
-summarize, a paragraph full of spelling mistakes, and a paragraph to translate.
+Sample text for the AI actions: raw notes to format or summarize, a paragraph full of spelling mistakes, a
+paragraph to translate, and an article that stops after two of its three habits, for the AI to continue.
 """,
     children=[
         DemoPage(
@@ -274,6 +274,24 @@ summarize, a paragraph full of spelling mistakes, and a paragraph to translate.
                 "on Friday afternoon. If you need access to the building in an emergency, please call the "
                 "front desk before Sunday evening.\n"
             ),
+        ),
+        DemoPage(
+            title="Text to continue",
+            content_md="""# Three habits of a useful project page
+
+A project page is read far more often than it is written. Three small habits decide whether people come
+back to it or ask the same questions in chat again.
+
+## 1. Start with the decision
+
+Put the current decision or status in the first two lines. Readers who open the page for a quick answer
+should not have to scroll past the history of how the team got there.
+
+## 2. Keep one owner
+
+Every page needs one person who keeps it up to date. Others can edit it, but the owner checks it after each
+change of plan and removes what is no longer true.
+""",
         ),
     ],
 )
