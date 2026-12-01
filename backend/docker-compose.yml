@@ -56,6 +56,10 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       FRONTEND_BASE_URL: http://localhost:8080
+      # JSON lines for `docker compose logs -f api | jq`, with every SQL statement (see docs/monitoring.md).
+      LOG_FORMAT: json
+      LOG_LEVEL: INFO
+      LOG_SQL: "true"
     ports:
       - "8000:8000"
     depends_on:
