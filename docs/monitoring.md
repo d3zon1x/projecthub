@@ -34,7 +34,7 @@ answers included):
 | `method` | `GET`, `POST`, … |
 | `path` | The path without its query string; share and invitation tokens in the path appear as `{token}` |
 | `status` | Response status code |
-| `duration_ms` | Time from the request to the end of the response |
+| `duration_ms` | Time from the request to the last byte of the response (work done after it, such as sending an email, is not included) |
 | `user_id` | The signed-in user, `null` for anonymous requests |
 | `db_queries`, `db_ms` | Number of SQL statements the request ran and their total time |
 

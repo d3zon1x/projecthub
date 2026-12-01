@@ -56,8 +56,10 @@ class AttachmentOnlyFetcher(URLFetcher):
         parts = urlsplit(url)
         match = ATTACHMENT_PATH.match(parts.path)
         if f"{parts.scheme}://{parts.netloc}/" != BASE_URL or parts.query or match is None:
-            logger.info("PDF export refused to load %s", url[:200])
-            raise URLFetchingError(f"Only attachments of the exported pages can be loaded: {url[:200]}")
+            # Without query and fragment: a signed image URL carries its credentials there.
+            shown = parts._replace(query="", fragment="").geturl()[:200]
+            logger.info("PDF export refused to load %s", shown)
+            raise URLFetchingError(f"Only attachments of the exported pages can be loaded: {shown}")
         attachment = self._read_attachment(int(match.group(1)))
         if attachment is None or not attachment.content_type.startswith("image/"):
             raise URLFetchingError(f"Attachment is not an image of the exported pages: {url[:200]}")

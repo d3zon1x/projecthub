@@ -1,9 +1,10 @@
 import logging
+import time
 import uuid
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -27,6 +28,11 @@ def app(settings: Settings) -> FastAPI:
     def item(item_id: int) -> dict[str, int]:
         logging.getLogger("app.test").info("Reading item")
         return {"id": item_id}
+
+    @app.post("/test/later")
+    def later(tasks: BackgroundTasks) -> dict[str, bool]:
+        tasks.add_task(time.sleep, 2)
+        return {"queued": True}
 
     @app.post("/test/boom")
     def boom() -> None:
@@ -92,6 +98,16 @@ def test_http_line_has_the_request_fields_and_no_query_string(app: FastAPI) -> N
     assert isinstance(http["duration_ms"], float)
     assert http["timestamp"].endswith("Z")
     assert "query-sentinel" not in logs.text
+
+
+def test_duration_ends_with_the_response_not_with_background_tasks(app: FastAPI) -> None:
+    client = TestClient(app)
+    client.get("/health")  # the first request builds the app, which takes a while by itself
+    with captured_logs() as logs:
+        client.post("/test/later")
+
+    [http] = logs.requests()
+    assert http["duration_ms"] < 1500
 
 
 def test_every_line_of_a_request_carries_its_id(app: FastAPI) -> None:
