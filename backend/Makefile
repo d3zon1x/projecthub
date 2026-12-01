@@ -12,7 +12,7 @@ help:
 	@echo "  make down             Stop Docker Compose stack"
 	@echo "  make dev / local      DB + LocalStack + Mailpit in Docker; run the API on the host"
 	@echo "  make migrate          Apply Alembic migrations (alembic upgrade head)"
-	@echo "  make seed             Insert demo users, a shared project and pages (safe to rerun)"
+	@echo "  make seed             Insert demo users and the "Demo samples" project (safe to rerun)"
 	@echo "  make openapi          Export the OpenAPI schema to ../frontend/openapi.json"
 	@echo "  make lint             ruff check + format --check + mypy --strict"
 	@echo "  make format           Auto-fix and format with ruff"
